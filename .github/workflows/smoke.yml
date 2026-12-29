@@ -8,6 +8,7 @@ on:
         required: true
         default: "v0.1.0"
   push:
+    branches: [main]
     tags:
       - "v*"
 
@@ -29,8 +30,11 @@ jobs:
         run: |
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
             $tag = "${{ github.event.inputs.version }}"
-          } else {
+          } elseif ("${{ github.ref_type }}" -eq "tag") {
             $tag = "${{ github.ref_name }}"
+          } else {
+            $latest = Invoke-RestMethod -Uri "https://api.github.com/repos/NAA76b/win-slide-capture/releases/latest"
+            $tag = $latest.tag_name
           }
           if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
