@@ -18,7 +18,7 @@ permissions:
 jobs:
   smoke:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,6 +39,7 @@ jobs:
           if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
       - name: Wait for published release
+        timeout-minutes: 6
         shell: pwsh
         run: |
           $tag = "${{ steps.ver.outputs.tag }}"
@@ -56,9 +57,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Run published-installer smoke test
+        timeout-minutes: 10
         shell: pwsh
         run: |
           powershell -STA -NoProfile -ExecutionPolicy Bypass -File scripts\smoke_windows.ps1 -Version "${{ steps.ver.outputs.tag }}" -OutDir smoke-out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload smoke artifacts
         if: always()
         uses: actions/upload-artifact@v4

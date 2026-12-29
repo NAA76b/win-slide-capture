@@ -72,13 +72,67 @@ public class SmokeKeys {
     [SmokeKeys]::keybd_event(0x11, 0, $up, [UIntPtr]::Zero)
 }
 
+$script:smokeStarted = Get-Date
+$script:smokeLimitSec = 540
+$script:stepName = "startup"
+$script:stepStarted = Get-Date
+$script:stepLimitSec = 60
+
+function Assert-SmokeTime {
+    $now = Get-Date
+    if (($now - $script:smokeStarted).TotalSeconds -gt $script:smokeLimitSec) {
+        throw "smoke test exceeded $($script:smokeLimitSec)s overall limit during $($script:stepName)"
+    }
+    if (($now - $script:stepStarted).TotalSeconds -gt $script:stepLimitSec) {
+        throw "step $($script:stepName) exceeded $($script:stepLimitSec)s"
+    }
+}
+
+function Begin-Step([string]$Name, [int]$LimitSec) {
+    Assert-SmokeTime
+    $script:stepName = $Name
+    $script:stepLimitSec = $LimitSec
+    $script:stepStarted = Get-Date
+    Write-Step "BEGIN $Name (limit ${LimitSec}s)"
+}
+
 function Wait-Until($timeoutSec, $script) {
     $deadline = (Get-Date).AddSeconds($timeoutSec)
     while ((Get-Date) -lt $deadline) {
+        Assert-SmokeTime
         if (& $script) { return $true }
         Start-Sleep -Milliseconds 500
     }
+    Assert-SmokeTime
     return $false
+}
+
+function Wait-Sleep([int]$Seconds) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        Assert-SmokeTime
+        Start-Sleep -Milliseconds 500
+    }
+    Assert-SmokeTime
+}
+
+function Write-Utf8NoBom([string]$Path, [string]$Text) {
+    # Windows PowerShell 5.1 Set-Content -Encoding utf8 writes a BOM.
+    # Slide Capture 0.1.0 reads settings as plain utf-8 and then ignores the file.
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($Path, $Text, $utf8)
+}
+
+function Wait-ProcessExit($Process, [int]$TimeoutSec, [string]$Label) {
+    # Start-Process -Wait also waits for child processes. The installer launches
+    # SlideCapture.exe, so -Wait never returns while the tray app stays open.
+    if (-not $Process) { throw "$Label did not start" }
+    if (-not $Process.WaitForExit($TimeoutSec * 1000)) {
+        try { Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue } catch {}
+        throw "$Label did not exit within $TimeoutSec seconds"
+    }
+    $Process.Refresh()
+    return $Process.ExitCode
 }
 
 $repo = "NAA76b/win-slide-capture"
@@ -101,12 +155,13 @@ $slideState = Join-Path $env:TEMP "slidecapture-smoke-slide.txt"
 $env:SLIDECAPTURE_SMOKE = "1"
 
 try {
+    Begin-Step "download" 90
     Write-Step "Downloading $tag"
     $base = "https://github.com/$repo/releases/download/$tag"
     $installer = Join-Path $OutDir "SlideCapture-Setup-$tag.exe"
     $sums = Join-Path $OutDir "SHA256SUMS.txt"
-    Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums
-    Invoke-WebRequest -Uri "$base/SlideCapture-Setup-$tag.exe" -OutFile $installer
+    Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums -TimeoutSec 60
+    Invoke-WebRequest -Uri "$base/SlideCapture-Setup-$tag.exe" -OutFile $installer -TimeoutSec 60
     $expected = (Get-Content $sums | Where-Object { $_ -match "SlideCapture-Setup-$tag.exe" }).Split(" ")[0].ToLower()
     $actual = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
     if ($expected -ne $actual) { throw "SHA256 mismatch expected=$expected actual=$actual" }
@@ -114,7 +169,7 @@ try {
 
     # Seed settings before the installer auto-launches the app.
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-    @"
+    $settingsJson = @"
 {
   "monitor": 1,
   "window_title": "SlideCaptureSmokeSlide",
@@ -128,13 +183,17 @@ try {
   "last_update_check": 0.0,
   "first_run_done": true
 }
-"@ | Set-Content -Path (Join-Path $dataDir "settings.json") -Encoding utf8
+"@
+    Write-Utf8NoBom (Join-Path $dataDir "settings.json") $settingsJson
 
+    Begin-Step "install" 150
     Write-Step "Silent install"
     $installLog = Join-Path $OutDir "install.log"
-    $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/NORESTART","/LOG=`"$installLog`"" -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
-    Start-Sleep -Seconds 3
+    $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/NORESTART","/LOG=`"$installLog`"" -PassThru
+    $installExit = Wait-ProcessExit $p 120 "installer"
+    if ($installExit -ne 0) { throw "installer exit $installExit" }
+    Write-Step "Installer exited $installExit"
+    Wait-Sleep 3
     Dismiss-Dialogs
 
     $uninstaller = Get-ChildItem $installDir -Filter "unins*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -146,13 +205,14 @@ try {
     }
     Save-Shot "01-after-install"
 
+    Begin-Step "launch" 70
     Write-Step "Launch / already-running check"
     if (-not (Get-SlideProcs)) {
         Start-Process -FilePath $exe
     }
     $alive = Wait-Until 20 { @(Get-SlideProcs).Count -ge 1 }
     if (-not $alive) { Fail "2-launch" "process did not start" } else {
-        Start-Sleep -Seconds 32
+        Wait-Sleep 32
         Dismiss-Dialogs
         $procs = @(Get-SlideProcs)
         if ($procs.Count -ge 1) {
@@ -163,11 +223,12 @@ try {
     }
     Save-Shot "02-app-running"
 
+    Begin-Step "single-instance" 30
     $before = @(Get-SlideProcs).Count
     $second = Start-Process -FilePath $exe -PassThru
-    Start-Sleep -Seconds 4
+    Wait-Sleep 4
     Dismiss-Dialogs
-    Start-Sleep -Seconds 2
+    Wait-Sleep 2
     if ($second.HasExited -or (@(Get-SlideProcs).Count -le ($before + 1))) {
         Pass "2-single-instance" "second launch exited or did not stay running (before=$before now=$(@(Get-SlideProcs).Count) exited=$($second.HasExited))"
     } else {
@@ -175,16 +236,17 @@ try {
         try { Stop-Process -Id $second.Id -Force } catch {}
     }
 
+    Begin-Step "first-capture" 50
     Write-Step "Open slide window and start capture"
     Set-Content -Path $slideState -Value "1" -Encoding ascii
     $slideProc = Start-Process -FilePath "powershell.exe" -ArgumentList "-STA","-NoProfile","-File",(Join-Path $PSScriptRoot "slide_window.ps1"),"-StateFile",$slideState -PassThru
-    Start-Sleep -Seconds 2
+    Wait-Sleep 2
     Save-Shot "03-slide-window"
 
     $commands = Join-Path $dataDir "commands"
     New-Item -ItemType Directory -Force -Path $commands | Out-Null
     Set-Content -Path (Join-Path $commands "start") -Value "1" -Encoding ascii
-    Start-Sleep -Seconds 2
+    Wait-Sleep 2
     Send-CtrlAltS
     Write-Step "sent start command and Ctrl+Alt+S"
 
@@ -205,8 +267,9 @@ try {
             Fail "3-first-save" "note or png missing"
         }
 
+        Begin-Step "skip-unchanged" 30
         Write-Step "Hold slide 1 unchanged"
-        Start-Sleep -Seconds 12
+        Wait-Sleep 12
         $pngCountHold = @(Get-ChildItem (Join-Path $sessionDir.FullName "slides") -Filter *.png).Count
         if ($pngCountHold -eq $pngCount1) {
             Pass "3-skip-unchanged" "still $pngCountHold png(s) after unchanged poll"
@@ -214,6 +277,7 @@ try {
             Fail "3-skip-unchanged" "png count grew from $pngCount1 to $pngCountHold"
         }
 
+        Begin-Step "later-slides" 90
         Set-Content -Path $slideState -Value "2" -Encoding ascii
         $gotSecond = Wait-Until 25 {
             @(Get-ChildItem (Join-Path $sessionDir.FullName "slides") -Filter *.png).Count -gt $pngCountHold
@@ -229,10 +293,10 @@ try {
         Copy-Item (Join-Path $sessionDir.FullName "slides\*") (Join-Path $OutDir "slides") -ErrorAction SilentlyContinue
         if (Test-Path $notesRoot) {
             Start-Process explorer.exe $sessionDir.FullName
-            Start-Sleep -Seconds 2
+            Wait-Sleep 2
             Save-Shot "05-notes-folder"
             Start-Process notepad.exe $note
-            Start-Sleep -Seconds 2
+            Wait-Sleep 2
             Save-Shot "06-note-md"
         }
 
@@ -260,6 +324,7 @@ for r in rows:
         }
     }
 
+    Begin-Step "logs" 20
     $logFile = Join-Path $dataDir "logs\slidecapture.log"
     if ((Test-Path $logFile) -and ((Get-Item $logFile).Length -gt 0)) {
         Copy-Item $logFile (Join-Path $OutDir "slidecapture.log")
@@ -268,13 +333,14 @@ for r in rows:
         Fail "4-logs" "missing $logFile"
     }
 
+    Begin-Step "watchdog" 50
     Write-Step "Force crash and watchdog restart"
     $appProcs = @(Get-SlideProcs | Where-Object { $_.CommandLine -match "--app" })
     if ($appProcs.Count -eq 0) { $appProcs = @(Get-SlideProcs) }
     $oldPids = @($appProcs | ForEach-Object { $_.ProcessId })
     $crashReportsBefore = @(Get-ChildItem (Join-Path $dataDir "crashes") -Filter *.txt -ErrorAction SilentlyContinue).Count
     Set-Content -Path (Join-Path $commands "crash") -Value "1" -Encoding ascii
-    Start-Sleep -Seconds 2
+    Wait-Sleep 2
     # v0.1.0 has no crash hook; kill the app process so the watchdog must restart it.
     foreach ($proc in $appProcs) {
         try { Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue } catch {}
@@ -284,7 +350,7 @@ for r in rows:
         $newApp = @($now | Where-Object { $_.CommandLine -match "--app" -and ($oldPids -notcontains $_.ProcessId) })
         $newApp.Count -ge 1 -or (@($now).Count -ge 1 -and (@($now | ForEach-Object { $_.ProcessId }) | Where-Object { $oldPids -notcontains $_ }))
     }
-    Start-Sleep -Seconds 2
+    Wait-Sleep 2
     $crashReportsAfter = @(Get-ChildItem (Join-Path $dataDir "crashes") -Recurse -ErrorAction SilentlyContinue)
     if ($crashReportsAfter) {
         Copy-Item $crashReportsAfter.FullName $OutDir -ErrorAction SilentlyContinue
@@ -304,11 +370,13 @@ for r in rows:
         Fail "4-crash-report" "no restart"
     }
 
+    Begin-Step "update" 90
     Write-Step "Update check"
     $updateFile = Join-Path $dataDir "update_check.txt"
     if (Test-Path $updateFile) { Remove-Item $updateFile -Force }
-    $check = Start-Process -FilePath $exe -ArgumentList "--check-update" -PassThru -Wait
-    Start-Sleep -Seconds 1
+    $check = Start-Process -FilePath $exe -ArgumentList "--check-update" -PassThru
+    try { Wait-ProcessExit $check 60 "update check" | Out-Null } catch { Write-Step "update check wait: $_" }
+    Wait-Sleep 1
     $updateText = ""
     if (Test-Path $updateFile) { $updateText = Get-Content $updateFile -Raw }
     # Fallback: run the same updater logic from the checked-out source (v0.1.0 has no --check-update).
@@ -324,19 +392,21 @@ for r in rows:
         Fail "5-update" "text=$updateText probe=$probeOk"
     }
 
+    Begin-Step "uninstall" 150
     Write-Step "Uninstall"
     Get-SlideProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch {} }
     if ($slideProc -and -not $slideProc.HasExited) { try { Stop-Process -Id $slideProc.Id -Force } catch {} }
-    Start-Sleep -Seconds 2
-    $un = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-    Start-Sleep -Seconds 3
+    Wait-Sleep 2
+    $un = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru
+    $unExit = Wait-ProcessExit $un 120 "uninstaller"
+    Wait-Sleep 3
     $gone = -not (Test-Path $exe)
     $shortcutGone = -not (Test-Path $shortcut)
     Save-Shot "08-after-uninstall"
-    if ($un.ExitCode -eq 0 -and $gone) {
+    if ($unExit -eq 0 -and $gone) {
         Pass "6-uninstall" "exe removed; shortcutGone=$shortcutGone"
     } else {
-        Fail "6-uninstall" "exit=$($un.ExitCode) exeGone=$gone shortcutGone=$shortcutGone"
+        Fail "6-uninstall" "exit=$unExit exeGone=$gone shortcutGone=$shortcutGone"
     }
 }
 catch {
