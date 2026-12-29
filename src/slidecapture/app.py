@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw
 
 from slidecapture.autostart import set_start_with_windows
 from slidecapture.capture import CaptureTarget
+from slidecapture.commands import CommandWatcher, smoke_mode
 from slidecapture.crash import github_issue_url, install_crash_hooks
 from slidecapture.instance import acquire_app_lock
 from slidecapture.logging_setup import setup_logging
@@ -56,12 +57,13 @@ def already_running_notice() -> None:
         try:
             import ctypes
 
-            ctypes.windll.user32.MessageBoxW(
-                0,
-                "Slide Capture is already running. Look for the icon near the clock.",
-                APP_NAME,
-                0x40,
-            )
+            if not smoke_mode():
+                ctypes.windll.user32.MessageBoxW(
+                    0,
+                    "Slide Capture is already running. Look for the icon near the clock.",
+                    APP_NAME,
+                    0x40,
+                )
             return
         except Exception:
             pass
@@ -83,6 +85,8 @@ class SlideCaptureApp:
         self._stop_update = threading.Event()
         self._ui_thread = threading.Thread(target=self._ui_loop, name="ui", daemon=True)
         self._ui_thread.start()
+        self.commands = CommandWatcher(self)
+        self.start_capture_on_launch = False
 
     def _ui_loop(self) -> None:
         while True:
@@ -272,6 +276,8 @@ class SlideCaptureApp:
         log.info("Quitting (update=%s)", update)
         self._stop_update.set()
         self._ui_queue.put(None)
+        if getattr(self, "commands", None) is not None:
+            self.commands.shutdown()
         self._end_session()
         if self.hotkeys is not None:
             try:
@@ -327,8 +333,11 @@ class SlideCaptureApp:
 
     def run(self) -> int:
         self.start_hotkeys()
+        self.commands.start()
         threading.Thread(target=self._update_loop, name="updater", daemon=True).start()
-        if not self.settings.get("first_run_done"):
+        if self.start_capture_on_launch:
+            self.start_capture()
+        if not self.settings.get("first_run_done") and not smoke_mode():
             self.settings["first_run_done"] = True
             save_settings(self.settings)
             self._run_ui(first_run_dialog)
@@ -344,7 +353,7 @@ class SlideCaptureApp:
         return 0
 
 
-def run_app() -> int:
+def run_app(start_capture: bool = False) -> int:
     ensure_app_dirs()
     setup_logging()
     install_crash_hooks()
@@ -358,4 +367,5 @@ def run_app() -> int:
     except Exception:
         pass
     app = SlideCaptureApp()
+    app.start_capture_on_launch = start_capture
     return app.run()

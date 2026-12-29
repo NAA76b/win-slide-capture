@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+from slidecapture.commands import smoke_mode
 from slidecapture.instance import acquire_watchdog_lock
 from slidecapture.paths import ensure_app_dirs, quit_flag_path, update_flag_path
 from slidecapture.version import APP_NAME
@@ -22,9 +23,10 @@ CRASH_LIMIT = 6
 
 
 def app_command() -> list[str]:
+    extra = [a for a in sys.argv[1:] if a not in {"--watchdog", "--app"}]
     if getattr(sys, "frozen", False):
-        return [sys.executable, "--app"]
-    return [sys.executable, "-m", "slidecapture", "--app"]
+        return [sys.executable, "--app", *extra]
+    return [sys.executable, "-m", "slidecapture", "--app", *extra]
 
 
 def _clear_flag(path: Path) -> None:
@@ -39,7 +41,7 @@ def run_watchdog() -> int:
     lock = acquire_watchdog_lock()
     if lock is None:
         log.info("Watchdog already running")
-        if sys.platform == "win32":
+        if sys.platform == "win32" and not smoke_mode():
             try:
                 import ctypes
 
