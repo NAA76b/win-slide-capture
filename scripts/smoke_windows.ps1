@@ -54,6 +54,22 @@ public class SmokeWin {
     }
 }
 
+function Hide-SlideWindow {
+    Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class SmokeSlide {
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+}
+"@
+    $h = [SmokeSlide]::FindWindow($null, "SlideCaptureSmokeSlide")
+    if ($h -ne [IntPtr]::Zero) {
+        [SmokeSlide]::ShowWindow($h, 6) | Out-Null  # SW_MINIMIZE
+        Start-Sleep -Milliseconds 400
+    }
+}
+
 function Send-CtrlAltS {
     Add-Type @"
 using System;
@@ -292,6 +308,7 @@ try {
         New-Item -ItemType Directory -Force -Path (Join-Path $OutDir "slides") | Out-Null
         Copy-Item (Join-Path $sessionDir.FullName "slides\*") (Join-Path $OutDir "slides") -ErrorAction SilentlyContinue
         if (Test-Path $notesRoot) {
+            Hide-SlideWindow
             Start-Process explorer.exe $sessionDir.FullName
             Wait-Sleep 2
             Save-Shot "05-notes-folder"
@@ -378,18 +395,38 @@ for r in rows:
     try { Wait-ProcessExit $check 60 "update check" | Out-Null } catch { Write-Step "update check wait: $_" }
     Wait-Sleep 1
     $updateText = ""
-    if (Test-Path $updateFile) { $updateText = Get-Content $updateFile -Raw }
+    if (Test-Path $updateFile) { $updateText = [string](Get-Content $updateFile -Raw) }
+    $srcRoot = Join-Path (Split-Path $PSScriptRoot -Parent) "src"
+    if (Test-Path $srcRoot) { $env:PYTHONPATH = $srcRoot }
     # Fallback: run the same updater logic from the checked-out source (v0.1.0 has no --check-update).
-    if (-not $updateText) {
-        $env:PYTHONPATH = "src"
+    if (-not $updateText.Trim()) {
         $updateText = & python -c "from slidecapture.updater import check_for_update, is_newer; from slidecapture.version import __version__; info = check_for_update(__version__); print(('up to date ' + __version__) if info is None else ('update available ' + info.tag)); print('newer-tag-probe=' + str(is_newer('v9.9.9', __version__)))" 2>&1 | Out-String
     }
+    $updateText = ($updateText | Out-String).Trim()
     Set-Content (Join-Path $OutDir "update_check.txt") $updateText
-    $probeOk = & python -c "from slidecapture.updater import is_newer; print(is_newer('v9.9.9','$ver'))"
-    if (($updateText -match "up to date") -and ($probeOk -match "True")) {
-        Pass "5-update" $updateText.Trim()
+    $probeOk = ""
+    try {
+        $probeOk = (& python -c "from slidecapture.updater import is_newer; print(is_newer('v9.9.9','$ver'))" 2>&1 | Out-String).Trim()
+    } catch {
+        $probeOk = "$_"
+    }
+    $probePassed = ($probeOk -match "True") -or ($updateText -match "newer-tag-probe=True")
+    $latestTag = $tag
+    try {
+        $latest = Invoke-RestMethod -Headers @{ "User-Agent" = "SlideCaptureSmoke" } -Uri "https://api.github.com/repos/$repo/releases/latest"
+        if ($latest.tag_name) { $latestTag = [string]$latest.tag_name }
+    } catch {
+        Write-Step "latest release lookup failed: $_"
+    }
+    if ($latestTag -eq $tag) {
+        $statusOk = $updateText -match "up to date"
     } else {
-        Fail "5-update" "text=$updateText probe=$probeOk"
+        $statusOk = ($updateText -match "up to date") -or ($updateText -match "update available")
+    }
+    if ($statusOk -and $probePassed -and ($updateText -notmatch "^error:")) {
+        Pass "5-update" $updateText
+    } else {
+        Fail "5-update" "text=$updateText probe=$probeOk latest=$latestTag"
     }
 
     Begin-Step "uninstall" 150

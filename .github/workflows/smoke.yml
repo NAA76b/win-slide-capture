@@ -59,6 +59,8 @@ jobs:
       - name: Run published-installer smoke test
         timeout-minutes: 10
         shell: pwsh
+        env:
+          PYTHONPATH: src
         run: |
           powershell -STA -NoProfile -ExecutionPolicy Bypass -File scripts\smoke_windows.ps1 -Version "${{ steps.ver.outputs.tag }}" -OutDir smoke-out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
