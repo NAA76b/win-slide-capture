@@ -1,0 +1,10 @@
+[project]
+name = "slidecapture"
+version = "0.1.0"
+description = "Windows tray app that saves changing shared-screen frames into Markdown notes."
+requires-python = ">=3.10"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
