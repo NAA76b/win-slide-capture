@@ -47,6 +47,7 @@ from slidecapture.ui import (
 )
 from slidecapture.updater import UPDATE_EXIT, check_for_update, download_and_verify, launch_silent_installer
 from slidecapture.version import APP_NAME, __version__
+from slidecapture.wispr import notetaker_status
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +95,11 @@ class SlideCaptureApp:
         self.status = "Paused"
         self._ui_queue: queue.Queue = queue.Queue()
         self._stop_update = threading.Event()
+        self._stop_wispr = threading.Event()
+        self._capture_lock = threading.Lock()
+        self._wispr_started = False
+        self._wispr_suppressed_id = ""
+        self._pending_session_title = ""
         self._ui_thread = threading.Thread(target=self._ui_loop, name="ui", daemon=True)
         self._ui_thread.start()
         self.commands = CommandWatcher(self)
@@ -137,6 +143,10 @@ class SlideCaptureApp:
         self._ui_queue.put(fn)
 
     def start_capture(self) -> None:
+        with self._capture_lock:
+            self._start_capture_locked()
+
+    def _start_capture_locked(self) -> None:
         if self.runner and self.runner.running.is_set():
             return
         if self.session is None:
@@ -147,20 +157,39 @@ class SlideCaptureApp:
         self.notify("Capturing. Press Ctrl+Alt+S to stop.")
 
     def stop_capture(self) -> None:
+        with self._capture_lock:
+            self._stop_capture_locked()
+
+    def _stop_capture_locked(self) -> None:
         if self.runner:
             self.runner.set_active(False)
         self.set_status("Paused")
         self.notify("Capture paused.")
 
+    def stop_from_user(self) -> None:
+        self.stop_capture()
+        self._suppress_current_wispr_meeting()
+
     def toggle_capture(self) -> None:
         if self.runner and self.runner.running.is_set():
-            self.stop_capture()
+            self.stop_from_user()
         else:
+            self._wispr_suppressed_id = ""
             self.start_capture()
+
+    def _suppress_current_wispr_meeting(self) -> None:
+        try:
+            status = notetaker_status()
+        except Exception:
+            return
+        if status.active and status.meeting_id:
+            self._wispr_suppressed_id = status.meeting_id
+            self._wispr_started = False
 
     def _begin_session(self) -> None:
         notes_root = notes_dir_from(self.settings)
-        title = default_session_title()
+        title = self._pending_session_title or default_session_title()
+        self._pending_session_title = ""
         folder = unique_session_dir(notes_root, title)
         folder.mkdir(parents=True, exist_ok=True)
         self.session = CaptureSession(
@@ -212,10 +241,14 @@ class SlideCaptureApp:
             capturing=capturing,
             on_save=self.apply_settings,
             on_start=self.start_capture,
-            on_stop=self.stop_capture,
+            on_stop=self.stop_from_user,
         )
 
     def _end_session(self) -> None:
+        with self._capture_lock:
+            self._end_session_locked()
+
+    def _end_session_locked(self) -> None:
         if self.runner:
             self.runner.shutdown()
         if self.session:
@@ -240,6 +273,37 @@ class SlideCaptureApp:
         if capturing:
             self.start_capture()
         self.notify("Settings saved.")
+
+    def _wispr_loop(self) -> None:
+        while not self._stop_wispr.wait(2.0):
+            if smoke_mode() or not self.settings.get("follow_wispr_flow", True):
+                continue
+            try:
+                self._sync_wispr_capture()
+            except Exception:
+                log.exception("Wispr Flow follow check failed")
+
+    def _sync_wispr_capture(self) -> None:
+        status = notetaker_status()
+        capturing = bool(self.runner and self.runner.running.is_set())
+        if status.active:
+            if status.meeting_id and status.meeting_id == self._wispr_suppressed_id:
+                return
+            if capturing:
+                return
+            title = status.title.strip()
+            self._pending_session_title = f"{title} Capture" if title else ""
+            self.start_capture()
+            self._wispr_started = True
+            log.info("Started capture because Wispr Flow is taking notes (%s)", status.meeting_id or status.reason)
+            return
+        self._wispr_suppressed_id = ""
+        if self._wispr_started:
+            if capturing:
+                self.stop_capture()
+            self._end_session()
+            self._wispr_started = False
+            log.info("Stopped capture because Wispr Flow note taking ended")
 
     def open_notes(self) -> None:
         if self.session:
@@ -316,6 +380,7 @@ class SlideCaptureApp:
     def quit(self, update: bool = False) -> None:
         log.info("Quitting (update=%s)", update)
         self._stop_update.set()
+        self._stop_wispr.set()
         self._ui_queue.put(None)
         if getattr(self, "commands", None) is not None:
             self.commands.shutdown()
@@ -348,7 +413,7 @@ class SlideCaptureApp:
             self.start_capture()
 
         def on_stop(icon, item):
-            self.stop_capture()
+            self.stop_from_user()
 
         def on_toggle(icon, item):
             self.toggle_capture()
@@ -377,6 +442,7 @@ class SlideCaptureApp:
         self.start_hotkeys()
         self.commands.start()
         threading.Thread(target=self._update_loop, name="updater", daemon=True).start()
+        threading.Thread(target=self._wispr_loop, name="wispr-follow", daemon=True).start()
         if self.start_capture_on_launch:
             self.start_capture()
         if not smoke_mode() and self.settings.get("show_control_panel", True):

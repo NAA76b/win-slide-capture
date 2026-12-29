@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "paste_target_hint": "",
     "quiet_notifications": True,
     "show_control_panel": True,
+    "follow_wispr_flow": True,
 }
 
 
@@ -57,6 +58,7 @@ def load_settings(path: Path | None = None) -> dict[str, Any]:
         "paste_into_notes",
         "quiet_notifications",
         "show_control_panel",
+        "follow_wispr_flow",
         "first_run_done",
     ):
         data[key] = bool(data.get(key))

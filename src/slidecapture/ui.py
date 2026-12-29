@@ -69,6 +69,7 @@ def first_run_dialog() -> None:
         "Slide Capture is ready.\n\n"
         "Use the big Start button, or press Ctrl+Alt+S.\n"
         "New slides are saved in Documents\\SlideCapture.\n"
+        "If Wispr Flow starts taking notes, capture starts by itself.\n"
         "If Notepad or Wispr Flow is open, slides can also paste into My thoughts.\n\n"
         "The app stays quiet: no alarms, no clicking sounds.",
     )
@@ -113,6 +114,7 @@ def control_panel(
     paste_into_notes = tk.BooleanVar(value=bool(settings.get("paste_into_notes", True)))
     quiet = tk.BooleanVar(value=bool(settings.get("quiet_notifications", True)))
     show_panel = tk.BooleanVar(value=bool(settings.get("show_control_panel", True)))
+    follow_wispr = tk.BooleanVar(value=bool(settings.get("follow_wispr_flow", True)))
     notes_dir = tk.StringVar(value=str(notes_dir_from(settings)))
     poll = tk.StringVar(value=str(int(float(settings.get("poll_seconds") or 10))))
     paste_hint = tk.StringVar(value=settings.get("paste_target_hint") or "")
@@ -136,6 +138,7 @@ def control_panel(
 
     box = ttk.LabelFrame(outer, text="On / off", padding=8)
     box.pack(fill="x", pady=6)
+    ttk.Checkbutton(box, text="Start and stop with Wispr Flow note taking", variable=follow_wispr).pack(anchor="w")
     ttk.Checkbutton(box, text="Save a slide only when the screen changes", variable=change_detection).pack(anchor="w")
     ttk.Checkbutton(box, text="Paste new slides into Notepad or Wispr Flow My thoughts", variable=paste_into_notes).pack(anchor="w")
     ttk.Checkbutton(box, text="Stay quiet (no pop-up sounds)", variable=quiet).pack(anchor="w")
@@ -188,6 +191,7 @@ def control_panel(
                 "paste_into_notes": bool(paste_into_notes.get()),
                 "quiet_notifications": bool(quiet.get()),
                 "show_control_panel": bool(show_panel.get()),
+                "follow_wispr_flow": bool(follow_wispr.get()),
                 "paste_target_hint": paste_hint.get().strip(),
                 "notes_dir": notes_dir.get().strip(),
                 "poll_seconds": max(10.0, poll_s),

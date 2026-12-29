@@ -130,7 +130,8 @@ try {
   "change_detection": true,
   "paste_into_notes": false,
   "quiet_notifications": true,
-  "show_control_panel": false
+  "show_control_panel": false,
+  "follow_wispr_flow": false
 }
 "@ | Set-Content -Path (Join-Path $dataDir "settings.json") -Encoding utf8
 

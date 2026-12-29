@@ -39,3 +39,4 @@ def test_quiet_defaults(tmp_path):
     assert data["quiet_notifications"] is True
     assert data["poll_seconds"] >= 10
     assert data["start_with_windows"] is False
+    assert data["follow_wispr_flow"] is True

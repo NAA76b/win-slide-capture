@@ -10,6 +10,7 @@ def test_settings_roundtrip(tmp_path: Path):
     assert data["auto_update"] is True
     assert data["paste_into_notes"] is True
     assert data["change_detection"] is True
+    assert data["follow_wispr_flow"] is True
     data["keepalive"] = True
     data["window_title"] = "Zoom"
     data["capture_mode"] = "window"
