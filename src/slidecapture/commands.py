@@ -67,7 +67,7 @@ class CommandWatcher:
         if name == "start":
             self.app.start_capture()
         elif name == "stop":
-            self.app.stop_capture()
+            self.app.stop_from_user()
         elif name == "quit":
             self.app.quit(False)
         elif name == "crash":

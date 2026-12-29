@@ -17,13 +17,18 @@ The installer adds a Start Menu shortcut, an optional "start with Windows" check
 
 ## Use it
 
-- The app lives in the tray (near the clock).
-- Press **Ctrl+Alt+S** to start or stop capturing. The tray menu also has **Start**, **Stop**, and **Quit**.
+- A simple **Slide Capture** window opens with big **START** and **STOP** buttons.
+- If **Wispr Flow** starts taking notes on this PC, capture starts by itself and stops when that note recording ends. Turn this off in the window if you want manual start only.
+- The app also lives in the tray (near the clock). Press **Ctrl+Alt+S** to start or stop.
+- Turn on **Start Slide Capture when Windows starts** if you want this ready after a reboot.
 - Default capture is the primary monitor. Use **Choose monitor or window…** if you want a Zoom / Meet / Teams window.
-- Each start creates a folder under `Documents\SlideCapture\` with PNG slides and `note.md`.
-- Tray **Open notes** opens that folder. **Sessions…** lets you open, rename, or delete past captures.
+- Each start creates a folder under `Documents\SlideCapture\` with PNG slides and `note.md`. Dates and start/stop times are listed in the window.
+- If **Notepad** or the **Wispr Flow** notepad is open, new slides paste into that note. Click **My thoughts** first so the picture lands there. Turn paste on or off in the window.
+- **Save a slide only when the screen changes** is the normal Granola-style logic. Turn it off only if you want a picture every check.
 
-It does **not** detect "someone is sharing" by itself. Start it when the share begins.
+The app does not create Windows alarms or scheduled tasks. It does not click the mouse, and it stays quiet: no ding sounds. Checks are every 10 seconds or slower so it does not bog the PC down.
+
+It starts when Wispr Flow Notetaker is recording. It does **not** watch Zoom or Meet by itself.
 
 ## What it does
 

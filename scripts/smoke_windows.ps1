@@ -81,6 +81,25 @@ function Wait-Until($timeoutSec, $script) {
     return $false
 }
 
+function Write-Utf8NoBom([string]$Path, [string]$Text) {
+    # Windows PowerShell 5.1 Set-Content -Encoding utf8 writes a BOM.
+    # Slide Capture 0.1.0 reads settings as plain utf-8 and then ignores the file.
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($Path, $Text, $utf8)
+}
+
+function Wait-ProcessExit($Process, [int]$TimeoutSec, [string]$Label) {
+    # Start-Process -Wait also waits for child processes. The installer launches
+    # SlideCapture.exe, so -Wait never returns while the tray app stays open.
+    if (-not $Process) { throw "$Label did not start" }
+    if (-not $Process.WaitForExit($TimeoutSec * 1000)) {
+        try { Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue } catch {}
+        throw "$Label did not exit within $TimeoutSec seconds"
+    }
+    $Process.Refresh()
+    return $Process.ExitCode
+}
+
 $repo = "NAA76b/win-slide-capture"
 $tag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
 $ver = $tag.TrimStart("v")
@@ -114,7 +133,7 @@ try {
 
     # Seed settings before the installer auto-launches the app.
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-    @"
+    $settingsJson = @"
 {
   "monitor": 1,
   "window_title": "SlideCaptureSmokeSlide",
@@ -126,14 +145,22 @@ try {
   "notes_dir": "",
   "hotkey": "<ctrl>+<alt>+s",
   "last_update_check": 0.0,
-  "first_run_done": true
+  "first_run_done": true,
+  "change_detection": true,
+  "paste_into_notes": false,
+  "quiet_notifications": true,
+  "show_control_panel": false,
+  "follow_wispr_flow": false
 }
-"@ | Set-Content -Path (Join-Path $dataDir "settings.json") -Encoding utf8
+"@
+    Write-Utf8NoBom (Join-Path $dataDir "settings.json") $settingsJson
 
     Write-Step "Silent install"
     $installLog = Join-Path $OutDir "install.log"
-    $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/NORESTART","/LOG=`"$installLog`"" -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+    $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/NORESTART","/LOG=`"$installLog`"" -PassThru
+    $installExit = Wait-ProcessExit $p 120 "installer"
+    if ($installExit -ne 0) { throw "installer exit $installExit" }
+    Write-Step "Installer exited $installExit"
     Start-Sleep -Seconds 3
     Dismiss-Dialogs
 
@@ -307,7 +334,8 @@ for r in rows:
     Write-Step "Update check"
     $updateFile = Join-Path $dataDir "update_check.txt"
     if (Test-Path $updateFile) { Remove-Item $updateFile -Force }
-    $check = Start-Process -FilePath $exe -ArgumentList "--check-update" -PassThru -Wait
+    $check = Start-Process -FilePath $exe -ArgumentList "--check-update" -PassThru
+    try { Wait-ProcessExit $check 60 "update check" | Out-Null } catch { Write-Step "update check wait: $_" }
     Start-Sleep -Seconds 1
     $updateText = ""
     if (Test-Path $updateFile) { $updateText = Get-Content $updateFile -Raw }
@@ -328,15 +356,16 @@ for r in rows:
     Get-SlideProcs | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch {} }
     if ($slideProc -and -not $slideProc.HasExited) { try { Stop-Process -Id $slideProc.Id -Force } catch {} }
     Start-Sleep -Seconds 2
-    $un = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+    $un = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru
+    $unExit = Wait-ProcessExit $un 120 "uninstaller"
     Start-Sleep -Seconds 3
     $gone = -not (Test-Path $exe)
     $shortcutGone = -not (Test-Path $shortcut)
     Save-Shot "08-after-uninstall"
-    if ($un.ExitCode -eq 0 -and $gone) {
+    if ($unExit -eq 0 -and $gone) {
         Pass "6-uninstall" "exe removed; shortcutGone=$shortcutGone"
     } else {
-        Fail "6-uninstall" "exit=$($un.ExitCode) exeGone=$gone shortcutGone=$shortcutGone"
+        Fail "6-uninstall" "exit=$unExit exeGone=$gone shortcutGone=$shortcutGone"
     }
 }
 catch {

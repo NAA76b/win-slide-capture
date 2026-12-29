@@ -23,6 +23,12 @@ DEFAULTS: dict[str, Any] = {
     "hotkey": "<ctrl>+<alt>+s",
     "last_update_check": 0.0,
     "first_run_done": False,
+    "change_detection": True,
+    "paste_into_notes": True,
+    "paste_target_hint": "",
+    "quiet_notifications": True,
+    "show_control_panel": True,
+    "follow_wispr_flow": True,
 }
 
 
@@ -37,16 +43,25 @@ def load_settings(path: Path | None = None) -> dict[str, Any]:
     data = deepcopy(DEFAULTS)
     if target.exists():
         try:
-            loaded = json.loads(target.read_text(encoding="utf-8"))
+            loaded = json.loads(target.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 data.update({k: loaded[k] for k in loaded if k in DEFAULTS})
         except Exception:
             log.exception("Could not read settings from %s; using defaults", target)
-    data["poll_seconds"] = float(data.get("poll_seconds") or 10.0)
+    data["poll_seconds"] = max(10.0, float(data.get("poll_seconds") or 10.0))
     data["monitor"] = int(data.get("monitor") or 1)
-    data["keepalive"] = bool(data.get("keepalive"))
-    data["auto_update"] = bool(data.get("auto_update"))
-    data["start_with_windows"] = bool(data.get("start_with_windows"))
+    for key in (
+        "keepalive",
+        "auto_update",
+        "start_with_windows",
+        "change_detection",
+        "paste_into_notes",
+        "quiet_notifications",
+        "show_control_panel",
+        "follow_wispr_flow",
+        "first_run_done",
+    ):
+        data[key] = bool(data.get(key))
     if data.get("capture_mode") not in ("monitor", "window"):
         data["capture_mode"] = "monitor"
     return data

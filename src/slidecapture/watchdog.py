@@ -38,6 +38,12 @@ def _clear_flag(path: Path) -> None:
 
 def run_watchdog() -> int:
     ensure_app_dirs()
+    try:
+        from slidecapture.quiet import lower_process_priority
+
+        lower_process_priority()
+    except Exception:
+        pass
     lock = acquire_watchdog_lock()
     if lock is None:
         log.info("Watchdog already running")
@@ -49,7 +55,7 @@ def run_watchdog() -> int:
                     0,
                     "Slide Capture is already running. Look for the icon near the clock.",
                     APP_NAME,
-                    0x40,
+                    0x0,
                 )
             except Exception:
                 pass
