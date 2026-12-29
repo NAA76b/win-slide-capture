@@ -25,6 +25,8 @@ from slidecapture.notes import (
     now_local,
     unique_session_dir,
 )
+from slidecapture.paste import paste_image_into_notes
+from slidecapture.quiet import lower_process_priority
 from slidecapture.paths import (
     crashes_dir,
     ensure_app_dirs,
@@ -34,7 +36,15 @@ from slidecapture.paths import (
 )
 from slidecapture.runner import Runner
 from slidecapture.settings import load_settings, notes_dir_from, save_settings
-from slidecapture.ui import first_run_dialog, open_path, picker_dialog, sessions_dialog, settings_dialog, show_error, show_info
+from slidecapture.ui import (
+    control_panel,
+    first_run_dialog,
+    open_path,
+    picker_dialog,
+    sessions_dialog,
+    show_error,
+    show_info,
+)
 from slidecapture.updater import UPDATE_EXIT, check_for_update, download_and_verify, launch_silent_installer
 from slidecapture.version import APP_NAME, __version__
 
@@ -58,11 +68,12 @@ def already_running_notice() -> None:
             import ctypes
 
             if not smoke_mode():
+                # MB_OK only: no icon flag, so Windows does not play a ding.
                 ctypes.windll.user32.MessageBoxW(
                     0,
                     "Slide Capture is already running. Look for the icon near the clock.",
                     APP_NAME,
-                    0x40,
+                    0x0,
                 )
             return
         except Exception:
@@ -114,6 +125,8 @@ class SlideCaptureApp:
 
     def notify(self, message: str) -> None:
         log.info(message)
+        if self.settings.get("quiet_notifications", True):
+            return
         if self.icon is not None:
             try:
                 self.icon.notify(message, APP_NAME)
@@ -150,7 +163,13 @@ class SlideCaptureApp:
         title = default_session_title()
         folder = unique_session_dir(notes_root, title)
         folder.mkdir(parents=True, exist_ok=True)
-        self.session = CaptureSession(folder, keepalive=bool(self.settings.get("keepalive")), title=title)
+        self.session = CaptureSession(
+            folder,
+            keepalive=bool(self.settings.get("keepalive")),
+            title=title,
+            change_detection=bool(self.settings.get("change_detection", True)),
+            on_saved_image=self._after_save,
+        )
         started = now_local().strftime("%Y-%m-%d %H:%M:%S")
         self.session_id = self.index.add(title, folder, started)
         self.target = CaptureTarget(
@@ -173,6 +192,27 @@ class SlideCaptureApp:
     def _on_saved(self, count: int) -> None:
         if self.session_id is not None:
             self.index.update_count(self.session_id, count)
+
+    def _after_save(self, image, path) -> None:
+        if not self.settings.get("paste_into_notes", True):
+            return
+        hint = str(self.settings.get("paste_target_hint") or "").strip()
+        extra = [hint] if hint else None
+        result = paste_image_into_notes(image, extra)
+        log.info("paste result: %s (%s)", result, path)
+
+    def open_control_panel(self) -> None:
+        capturing = bool(self.runner and self.runner.running.is_set())
+        status = "Capturing" if capturing else "Paused"
+        control_panel(
+            settings=self.settings,
+            sessions=self.index,
+            status_text=status,
+            capturing=capturing,
+            on_save=self.apply_settings,
+            on_start=self.start_capture,
+            on_stop=self.stop_capture,
+        )
 
     def _end_session(self) -> None:
         if self.runner:
@@ -317,10 +357,11 @@ class SlideCaptureApp:
             Item("Stop", on_stop),
             Item("Start / stop", on_toggle),
             pystray.Menu.SEPARATOR,
+            Item("Open Slide Capture", lambda i, it: self._run_ui(self.open_control_panel), default=False),
             Item("Choose monitor or window…", lambda i, it: self._run_ui(lambda: picker_dialog(self.settings, self.apply_settings))),
             Item("Open notes", lambda i, it: self.open_notes()),
             Item("Sessions…", lambda i, it: self._run_ui(lambda: sessions_dialog(self.index))),
-            Item("Settings…", lambda i, it: self._run_ui(lambda: settings_dialog(self.settings, self.apply_settings))),
+            Item("Settings…", lambda i, it: self._run_ui(self.open_control_panel)),
             pystray.Menu.SEPARATOR,
             Item("Open logs", lambda i, it: self.open_logs()),
             Item("Report a problem", lambda i, it: self.report_problem()),
@@ -337,10 +378,15 @@ class SlideCaptureApp:
         threading.Thread(target=self._update_loop, name="updater", daemon=True).start()
         if self.start_capture_on_launch:
             self.start_capture()
-        if not self.settings.get("first_run_done") and not smoke_mode():
+        if not smoke_mode() and self.settings.get("show_control_panel", True):
+            self._run_ui(self.open_control_panel)
+        elif not self.settings.get("first_run_done") and not smoke_mode():
             self.settings["first_run_done"] = True
             save_settings(self.settings)
             self._run_ui(first_run_dialog)
+        if not self.settings.get("first_run_done"):
+            self.settings["first_run_done"] = True
+            save_settings(self.settings)
         try:
             self.run_tray()
         except Exception:
@@ -356,6 +402,7 @@ class SlideCaptureApp:
 def run_app(start_capture: bool = False) -> int:
     ensure_app_dirs()
     setup_logging()
+    lower_process_priority()
     install_crash_hooks()
     lock = acquire_app_lock()
     if lock is None:

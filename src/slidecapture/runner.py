@@ -30,7 +30,7 @@ class Runner:
     ):
         self.target = target
         self.session = session
-        self.poll = max(2.0, float(poll or POLL_S))
+        self.poll = max(10.0, float(poll or POLL_S))
         self.on_status = on_status
         self.on_saved = on_saved
         self.running = threading.Event()
@@ -68,7 +68,7 @@ class Runner:
 
     def _loop(self) -> None:
         while not self.stop.is_set():
-            if not self.running.wait(timeout=0.25):
+            if not self.running.wait(timeout=1.0):
                 continue
             try:
                 img = self.target.grab()
@@ -98,6 +98,8 @@ class Runner:
         fp = fingerprint(img)
         if is_blank(fp):
             return "blank"
+        if not self.session.change_detection:
+            return self.session.consider(img, None)
         raw = compare(self.session.prev_fp, fp, None, self.session.prev_size, img.size)
         motion = None
         if raw.changed:

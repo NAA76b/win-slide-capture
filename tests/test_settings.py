@@ -8,6 +8,8 @@ def test_settings_roundtrip(tmp_path: Path):
     data = load_settings(path)
     assert data["poll_seconds"] == 10.0
     assert data["auto_update"] is True
+    assert data["paste_into_notes"] is True
+    assert data["change_detection"] is True
     data["keepalive"] = True
     data["window_title"] = "Zoom"
     data["capture_mode"] = "window"

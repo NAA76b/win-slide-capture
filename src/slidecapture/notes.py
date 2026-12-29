@@ -161,11 +161,20 @@ def _row_to_record(row: sqlite3.Row) -> SessionRecord:
 class CaptureSession:
     """One meeting/capture run: PNGs plus note.md, using Granola-style diffing."""
 
-    def __init__(self, out_dir: Path, keepalive: bool, title: str | None = None):
+    def __init__(
+        self,
+        out_dir: Path,
+        keepalive: bool,
+        title: str | None = None,
+        change_detection: bool = True,
+        on_saved_image=None,
+    ):
         self.out_dir = out_dir
         self.slides = out_dir / "slides"
         self.note = out_dir / "note.md"
         self.keepalive = keepalive
+        self.change_detection = change_detection
+        self.on_saved_image = on_saved_image
         self.title = title or out_dir.name
         self.slides.mkdir(parents=True, exist_ok=True)
         if not self.note.exists():
@@ -187,6 +196,12 @@ class CaptureSession:
             self.prev_fp = fp
             self.prev_size = image.size
             return "saved-first"
+
+        if not self.change_detection:
+            self._save(image, "every-poll")
+            self.prev_fp = fp
+            self.prev_size = image.size
+            return "saved-every-poll"
 
         motion_fp = fingerprint(motion_image) if motion_image is not None else None
         result = compare(self.prev_fp, fp, motion_fp, self.prev_size, image.size)
@@ -219,6 +234,11 @@ class CaptureSession:
             f.write(line)
         self.last_saved_at = time.time()
         log.info("saved %s (%s)", path, reason)
+        if self.on_saved_image:
+            try:
+                self.on_saved_image(image, path)
+            except Exception:
+                log.exception("after-save hook failed")
 
     def finish(self) -> None:
         stamp = now_local().strftime("%Y-%m-%d %H:%M:%S %Z")

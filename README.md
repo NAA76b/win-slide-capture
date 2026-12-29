@@ -17,11 +17,14 @@ The installer adds a Start Menu shortcut, an optional "start with Windows" check
 
 ## Use it
 
-- The app lives in the tray (near the clock).
-- Press **Ctrl+Alt+S** to start or stop capturing. The tray menu also has **Start**, **Stop**, and **Quit**.
+- A simple **Slide Capture** window opens with big **START** and **STOP** buttons.
+- The app also lives in the tray (near the clock). Press **Ctrl+Alt+S** to start or stop.
 - Default capture is the primary monitor. Use **Choose monitor or window…** if you want a Zoom / Meet / Teams window.
-- Each start creates a folder under `Documents\SlideCapture\` with PNG slides and `note.md`.
-- Tray **Open notes** opens that folder. **Sessions…** lets you open, rename, or delete past captures.
+- Each start creates a folder under `Documents\SlideCapture\` with PNG slides and `note.md`. Dates and start/stop times are listed in the window.
+- If **Notepad** or **Wispr Flow** is open, new slides can paste into that note, including **My thoughts**. Turn this on or off in the window.
+- **Save a slide only when the screen changes** is the normal Granola-style logic. Turn it off only if you want a picture every check.
+
+The app does not create Windows alarms or scheduled tasks. It does not click the mouse, and it stays quiet: no ding sounds. Checks are every 10 seconds or slower so it does not bog the PC down.
 
 It does **not** detect "someone is sharing" by itself. Start it when the share begins.
 

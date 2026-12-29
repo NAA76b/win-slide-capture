@@ -126,7 +126,11 @@ try {
   "notes_dir": "",
   "hotkey": "<ctrl>+<alt>+s",
   "last_update_check": 0.0,
-  "first_run_done": true
+  "first_run_done": true,
+  "change_detection": true,
+  "paste_into_notes": false,
+  "quiet_notifications": true,
+  "show_control_panel": false
 }
 "@ | Set-Content -Path (Join-Path $dataDir "settings.json") -Encoding utf8
 

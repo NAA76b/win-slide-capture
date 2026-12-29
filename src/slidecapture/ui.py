@@ -1,4 +1,4 @@
-"""Small tkinter dialogs: settings, capture picker, and session list."""
+"""Simple control panel and dialogs for a non-developer owner."""
 from __future__ import annotations
 
 import logging
@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, ttk
 from typing import Callable
 
 from slidecapture.capture import list_monitors, list_windows
@@ -27,93 +27,137 @@ def open_path(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
-def _root() -> tk.Tk:
+def _silent_dialog(title: str, message: str, kind: str = "info") -> bool:
+    """A plain window with no Windows message-box beep."""
+    result = {"ok": False}
     root = tk.Tk()
-    root.withdraw()
+    root.title(title)
     root.attributes("-topmost", True)
-    return root
+    root.resizable(False, False)
+    ttk.Label(root, text=message, wraplength=420, justify="left").pack(padx=16, pady=16)
+
+    def close(ok: bool) -> None:
+        result["ok"] = ok
+        root.destroy()
+
+    btns = ttk.Frame(root)
+    btns.pack(pady=10)
+    if kind == "yesno":
+        ttk.Button(btns, text="Yes", command=lambda: close(True)).pack(side="left", padx=6)
+        ttk.Button(btns, text="No", command=lambda: close(False)).pack(side="left", padx=6)
+    else:
+        ttk.Button(btns, text="OK", command=lambda: close(True)).pack()
+    root.mainloop()
+    return bool(result["ok"])
 
 
 def show_info(title: str, message: str) -> None:
-    root = _root()
-    try:
-        messagebox.showinfo(title, message, parent=root)
-    finally:
-        root.destroy()
+    _silent_dialog(title, message, "info")
 
 
 def show_error(title: str, message: str) -> None:
-    root = _root()
-    try:
-        messagebox.showerror(title, message, parent=root)
-    finally:
-        root.destroy()
+    _silent_dialog(title, message, "info")
 
 
 def ask_yes_no(title: str, message: str) -> bool:
-    root = _root()
-    try:
-        return bool(messagebox.askyesno(title, message, parent=root))
-    finally:
-        root.destroy()
+    return _silent_dialog(title, message, "yesno")
 
 
 def first_run_dialog() -> None:
     show_info(
         "Slide Capture",
-        "Slide Capture is running in the tray (near the clock).\n\n"
-        "Press Ctrl+Alt+S to start or stop capturing.\n"
-        "Notes are saved in Documents\\SlideCapture.\n\n"
-        "Right-click the tray icon for Start, notes, settings, and Quit.",
+        "Slide Capture is ready.\n\n"
+        "Use the big Start button, or press Ctrl+Alt+S.\n"
+        "New slides are saved in Documents\\SlideCapture.\n"
+        "If Notepad or Wispr Flow is open, slides can also paste into My thoughts.\n\n"
+        "The app stays quiet: no alarms, no clicking sounds.",
     )
 
 
 def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
-    root = tk.Tk()
-    root.title("Slide Capture settings")
-    root.attributes("-topmost", True)
-    root.resizable(False, False)
+    control_panel(
+        settings=settings,
+        sessions=None,
+        status_text="Settings",
+        capturing=False,
+        on_save=on_save,
+        on_start=lambda: None,
+        on_stop=lambda: None,
+        settings_only=True,
+    )
 
+
+def control_panel(
+    settings: dict,
+    sessions: SessionIndex | None,
+    status_text: str,
+    capturing: bool,
+    on_save: Callable[[dict], None],
+    on_start: Callable[[], None],
+    on_stop: Callable[[], None],
+    settings_only: bool = False,
+) -> None:
+    root = tk.Tk()
+    root.title("Slide Capture")
+    root.attributes("-topmost", True)
+    root.minsize(560, 640)
+
+    status = tk.StringVar(value=status_text)
     mode = tk.StringVar(value=settings.get("capture_mode") or "monitor")
     monitor = tk.StringVar(value=str(settings.get("monitor") or 1))
     window_title = tk.StringVar(value=settings.get("window_title") or "")
     keepalive = tk.BooleanVar(value=bool(settings.get("keepalive")))
     auto_update = tk.BooleanVar(value=bool(settings.get("auto_update")))
     start_win = tk.BooleanVar(value=bool(settings.get("start_with_windows")))
+    change_detection = tk.BooleanVar(value=bool(settings.get("change_detection", True)))
+    paste_into_notes = tk.BooleanVar(value=bool(settings.get("paste_into_notes", True)))
+    quiet = tk.BooleanVar(value=bool(settings.get("quiet_notifications", True)))
     notes_dir = tk.StringVar(value=str(notes_dir_from(settings)))
-    poll = tk.StringVar(value=str(settings.get("poll_seconds") or 10))
+    poll = tk.StringVar(value=str(int(float(settings.get("poll_seconds") or 10))))
+    paste_hint = tk.StringVar(value=settings.get("paste_target_hint") or "")
 
     pad = {"padx": 10, "pady": 4, "sticky": "w"}
-    frm = ttk.Frame(root, padding=12)
-    frm.grid(row=0, column=0)
+    outer = ttk.Frame(root, padding=12)
+    outer.pack(fill="both", expand=True)
 
-    ttk.Label(frm, text="Capture from").grid(row=0, column=0, **pad)
-    ttk.Radiobutton(frm, text="Monitor", variable=mode, value="monitor").grid(row=0, column=1, **pad)
-    ttk.Radiobutton(frm, text="Window title contains", variable=mode, value="window").grid(row=1, column=1, **pad)
+    ttk.Label(outer, text="Slide Capture", font=("Segoe UI", 16, "bold")).pack(anchor="w")
+    ttk.Label(outer, textvariable=status).pack(anchor="w", pady=(0, 8))
 
-    ttk.Label(frm, text="Monitor number (1 = primary)").grid(row=2, column=0, **pad)
-    ttk.Entry(frm, textvariable=monitor, width=10).grid(row=2, column=1, **pad)
+    if not settings_only:
+        actions = ttk.Frame(outer)
+        actions.pack(fill="x", pady=6)
+        start_btn = tk.Button(actions, text="START", font=("Segoe UI", 14, "bold"), width=12, command=lambda: _start())
+        stop_btn = tk.Button(actions, text="STOP", font=("Segoe UI", 14, "bold"), width=12, command=lambda: _stop())
+        start_btn.pack(side="left", padx=4)
+        stop_btn.pack(side="left", padx=4)
+        if capturing:
+            status.set("Capturing")
 
-    ttk.Label(frm, text="Window title").grid(row=3, column=0, **pad)
-    ttk.Entry(frm, textvariable=window_title, width=36).grid(row=3, column=1, **pad)
+    box = ttk.LabelFrame(outer, text="On / off", padding=8)
+    box.pack(fill="x", pady=6)
+    ttk.Checkbutton(box, text="Save a slide only when the screen changes", variable=change_detection).pack(anchor="w")
+    ttk.Checkbutton(box, text="Paste new slides into Notepad or Wispr Flow My thoughts", variable=paste_into_notes).pack(anchor="w")
+    ttk.Checkbutton(box, text="Stay quiet (no pop-up sounds)", variable=quiet).pack(anchor="w")
+    ttk.Checkbutton(box, text="Also save an unchanged frame every 30 seconds", variable=keepalive).pack(anchor="w")
+    ttk.Checkbutton(box, text="Check for updates automatically", variable=auto_update).pack(anchor="w")
+    ttk.Checkbutton(box, text="Start Slide Capture when Windows starts", variable=start_win).pack(anchor="w")
 
-    ttk.Label(frm, text="Seconds between checks").grid(row=4, column=0, **pad)
-    ttk.Entry(frm, textvariable=poll, width=10).grid(row=4, column=1, **pad)
-
-    ttk.Checkbutton(frm, text="Also save an unchanged frame every 30 seconds", variable=keepalive).grid(
-        row=5, column=0, columnspan=2, **pad
-    )
-    ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
-        row=6, column=0, columnspan=2, **pad
-    )
-    ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
-        row=7, column=0, columnspan=2, **pad
-    )
-
-    ttk.Label(frm, text="Notes folder").grid(row=8, column=0, **pad)
-    notes_row = ttk.Frame(frm)
-    notes_row.grid(row=8, column=1, **pad)
-    ttk.Entry(notes_row, textvariable=notes_dir, width=32).pack(side="left")
+    form = ttk.LabelFrame(outer, text="Capture", padding=8)
+    form.pack(fill="x", pady=6)
+    ttk.Radiobutton(form, text="Whole monitor", variable=mode, value="monitor").grid(row=0, column=0, **pad)
+    ttk.Radiobutton(form, text="Window title contains", variable=mode, value="window").grid(row=0, column=1, **pad)
+    ttk.Label(form, text="Monitor number").grid(row=1, column=0, **pad)
+    ttk.Entry(form, textvariable=monitor, width=8).grid(row=1, column=1, **pad)
+    ttk.Label(form, text="Window title").grid(row=2, column=0, **pad)
+    ttk.Entry(form, textvariable=window_title, width=32).grid(row=2, column=1, **pad)
+    ttk.Label(form, text="Seconds between checks (10 or more)").grid(row=3, column=0, **pad)
+    ttk.Entry(form, textvariable=poll, width=8).grid(row=3, column=1, **pad)
+    ttk.Label(form, text="Extra paste window name").grid(row=4, column=0, **pad)
+    ttk.Entry(form, textvariable=paste_hint, width=32).grid(row=4, column=1, **pad)
+    ttk.Label(form, text="Notes folder").grid(row=5, column=0, **pad)
+    notes_row = ttk.Frame(form)
+    notes_row.grid(row=5, column=1, **pad)
+    ttk.Entry(notes_row, textvariable=notes_dir, width=28).pack(side="left")
 
     def browse() -> None:
         chosen = filedialog.askdirectory(parent=root, initialdir=notes_dir.get())
@@ -122,13 +166,13 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
 
     ttk.Button(notes_row, text="Browse", command=browse).pack(side="left", padx=6)
 
-    def save() -> None:
+    def collect() -> dict | None:
         try:
             poll_s = float(poll.get())
             mon = int(monitor.get())
         except ValueError:
-            messagebox.showerror("Settings", "Monitor number and poll seconds must be numbers.", parent=root)
-            return
+            show_error("Settings", "Monitor number and seconds must be numbers.")
+            return None
         updated = dict(settings)
         updated.update(
             {
@@ -138,17 +182,79 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
                 "keepalive": bool(keepalive.get()),
                 "auto_update": bool(auto_update.get()),
                 "start_with_windows": bool(start_win.get()),
+                "change_detection": bool(change_detection.get()),
+                "paste_into_notes": bool(paste_into_notes.get()),
+                "quiet_notifications": bool(quiet.get()),
+                "paste_target_hint": paste_hint.get().strip(),
                 "notes_dir": notes_dir.get().strip(),
-                "poll_seconds": max(2.0, poll_s),
+                "poll_seconds": max(10.0, poll_s),
             }
         )
-        on_save(updated)
-        root.destroy()
+        return updated
 
-    btns = ttk.Frame(frm)
-    btns.grid(row=9, column=0, columnspan=2, pady=10)
-    ttk.Button(btns, text="Save", command=save).pack(side="left", padx=6)
-    ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
+    def save() -> None:
+        updated = collect()
+        if updated is None:
+            return
+        on_save(updated)
+        status.set("Settings saved")
+
+    def _start() -> None:
+        updated = collect()
+        if updated is None:
+            return
+        on_save(updated)
+        on_start()
+        status.set("Capturing")
+
+    def _stop() -> None:
+        on_stop()
+        status.set("Paused")
+
+    btns = ttk.Frame(outer)
+    btns.pack(fill="x", pady=6)
+    ttk.Button(btns, text="Save settings", command=save).pack(side="left", padx=4)
+    ttk.Button(btns, text="Close", command=root.destroy).pack(side="left", padx=4)
+
+    if sessions is not None and not settings_only:
+        ttk.Label(outer, text="Past captures (dates)").pack(anchor="w", pady=(10, 4))
+        columns = ("title", "started", "ended", "images")
+        tree = ttk.Treeview(outer, columns=columns, show="headings", height=8)
+        tree.heading("title", text="Session")
+        tree.heading("started", text="Started")
+        tree.heading("ended", text="Stopped")
+        tree.heading("images", text="Slides")
+        tree.column("title", width=180)
+        tree.column("started", width=140)
+        tree.column("ended", width=140)
+        tree.column("images", width=60)
+        tree.pack(fill="both", expand=True)
+        records: dict[str, SessionRecord] = {}
+
+        def refresh() -> None:
+            tree.delete(*tree.get_children())
+            records.clear()
+            for rec in sessions.list():
+                iid = str(rec.id)
+                records[iid] = rec
+                tree.insert(
+                    "",
+                    "end",
+                    iid=iid,
+                    values=(rec.title, rec.started_at, rec.ended_at or "still open", rec.image_count),
+                )
+
+        def open_selected() -> None:
+            sel = tree.selection()
+            if sel and sel[0] in records:
+                open_path(Path(records[sel[0]].folder))
+
+        row = ttk.Frame(outer)
+        row.pack(fill="x", pady=4)
+        ttk.Button(row, text="Open selected folder", command=open_selected).pack(side="left", padx=4)
+        ttk.Button(row, text="Refresh list", command=refresh).pack(side="left", padx=4)
+        refresh()
+
     root.mainloop()
 
 
@@ -210,16 +316,18 @@ def sessions_dialog(index: SessionIndex) -> None:
     root = tk.Tk()
     root.title("Slide Capture notes")
     root.attributes("-topmost", True)
-    root.geometry("640x400")
+    root.geometry("700x400")
 
-    columns = ("title", "started", "images")
+    columns = ("title", "started", "ended", "images")
     tree = ttk.Treeview(root, columns=columns, show="headings")
     tree.heading("title", text="Session")
     tree.heading("started", text="Started")
+    tree.heading("ended", text="Stopped")
     tree.heading("images", text="Images")
-    tree.column("title", width=280)
-    tree.column("started", width=200)
-    tree.column("images", width=80)
+    tree.column("title", width=220)
+    tree.column("started", width=160)
+    tree.column("ended", width=160)
+    tree.column("images", width=70)
     tree.pack(fill="both", expand=True, padx=10, pady=10)
 
     records: dict[str, SessionRecord] = {}
@@ -230,7 +338,7 @@ def sessions_dialog(index: SessionIndex) -> None:
         for rec in index.list():
             iid = str(rec.id)
             records[iid] = rec
-            tree.insert("", "end", iid=iid, values=(rec.title, rec.started_at, rec.image_count))
+            tree.insert("", "end", iid=iid, values=(rec.title, rec.started_at, rec.ended_at or "", rec.image_count))
 
     def selected() -> SessionRecord | None:
         sel = tree.selection()
@@ -247,16 +355,24 @@ def sessions_dialog(index: SessionIndex) -> None:
         rec = selected()
         if not rec:
             return
-        new_title = simpledialog.askstring("Rename session", "New name:", initialvalue=rec.title, parent=root)
-        if new_title:
-            index.rename(rec.id, new_title)
-            refresh()
+        dialog = tk.Toplevel(root)
+        dialog.title("Rename session")
+        value = tk.StringVar(value=rec.title)
+        ttk.Entry(dialog, textvariable=value, width=40).pack(padx=12, pady=12)
+
+        def apply() -> None:
+            if value.get().strip():
+                index.rename(rec.id, value.get().strip())
+                refresh()
+            dialog.destroy()
+
+        ttk.Button(dialog, text="Save", command=apply).pack(pady=8)
 
     def delete() -> None:
         rec = selected()
         if not rec:
             return
-        if messagebox.askyesno("Delete session", f"Delete '{rec.title}' and its pictures?", parent=root):
+        if ask_yes_no("Delete session", f"Delete '{rec.title}' and its pictures?"):
             index.delete(rec.id, remove_files=True)
             refresh()
 
