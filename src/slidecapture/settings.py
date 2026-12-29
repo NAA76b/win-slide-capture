@@ -43,7 +43,7 @@ def load_settings(path: Path | None = None) -> dict[str, Any]:
     data = deepcopy(DEFAULTS)
     if target.exists():
         try:
-            loaded = json.loads(target.read_text(encoding="utf-8"))
+            loaded = json.loads(target.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 data.update({k: loaded[k] for k in loaded if k in DEFAULTS})
         except Exception:
