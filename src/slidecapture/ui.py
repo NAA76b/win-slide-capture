@@ -103,21 +103,27 @@ def control_panel(
     root.attributes("-topmost", True)
     root.minsize(560, 640)
 
-    status = tk.StringVar(value=status_text)
-    mode = tk.StringVar(value=settings.get("capture_mode") or "monitor")
-    monitor = tk.StringVar(value=str(settings.get("monitor") or 1))
-    window_title = tk.StringVar(value=settings.get("window_title") or "")
-    keepalive = tk.BooleanVar(value=bool(settings.get("keepalive")))
-    auto_update = tk.BooleanVar(value=bool(settings.get("auto_update")))
-    start_win = tk.BooleanVar(value=bool(settings.get("start_with_windows")))
-    change_detection = tk.BooleanVar(value=bool(settings.get("change_detection", True)))
-    paste_into_notes = tk.BooleanVar(value=bool(settings.get("paste_into_notes", True)))
-    quiet = tk.BooleanVar(value=bool(settings.get("quiet_notifications", True)))
-    show_panel = tk.BooleanVar(value=bool(settings.get("show_control_panel", True)))
-    follow_wispr = tk.BooleanVar(value=bool(settings.get("follow_wispr_flow", True)))
-    notes_dir = tk.StringVar(value=str(notes_dir_from(settings)))
-    poll = tk.StringVar(value=str(int(float(settings.get("poll_seconds") or 10))))
-    paste_hint = tk.StringVar(value=settings.get("paste_target_hint") or "")
+    status = tk.StringVar(master=root, value=status_text)
+    mode = tk.StringVar(master=root, value=settings.get("capture_mode") or "monitor")
+    monitor = tk.StringVar(master=root, value=str(settings.get("monitor") or 1))
+    window_title = tk.StringVar(master=root, value=settings.get("window_title") or "")
+    keepalive = tk.BooleanVar(master=root, value=bool(settings.get("keepalive")))
+    auto_update = tk.BooleanVar(master=root, value=bool(settings.get("auto_update")))
+    start_win = tk.BooleanVar(master=root, value=bool(settings.get("start_with_windows")))
+    change_detection = tk.BooleanVar(master=root, value=bool(settings.get("change_detection", True)))
+    paste_into_notes = tk.BooleanVar(master=root, value=bool(settings.get("paste_into_notes", True)))
+    quiet = tk.BooleanVar(master=root, value=bool(settings.get("quiet_notifications", True)))
+    show_panel = tk.BooleanVar(master=root, value=bool(settings.get("show_control_panel", True)))
+    follow_wispr = tk.BooleanVar(master=root, value=bool(settings.get("follow_wispr_flow", True)))
+    notes_dir = tk.StringVar(master=root, value=str(notes_dir_from(settings)))
+    poll = tk.StringVar(master=root, value=str(int(float(settings.get("poll_seconds") or 10))))
+    paste_hint = tk.StringVar(master=root, value=settings.get("paste_target_hint") or "")
+    # Keep every Tk variable alive for the life of the window.
+    root._vars = (
+        status, mode, monitor, window_title, keepalive, auto_update, start_win,
+        change_detection, paste_into_notes, quiet, show_panel, follow_wispr,
+        notes_dir, poll, paste_hint,
+    )
 
     pad = {"padx": 10, "pady": 4, "sticky": "w"}
     outer = ttk.Frame(root, padding=12)
@@ -364,7 +370,8 @@ def sessions_dialog(index: SessionIndex) -> None:
             return
         dialog = tk.Toplevel(root)
         dialog.title("Rename session")
-        value = tk.StringVar(value=rec.title)
+        value = tk.StringVar(master=dialog, value=rec.title)
+        dialog._value = value
         ttk.Entry(dialog, textvariable=value, width=40).pack(padx=12, pady=12)
 
         def apply() -> None:
