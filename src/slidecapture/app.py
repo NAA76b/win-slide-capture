@@ -194,11 +194,12 @@ class SlideCaptureApp:
             self.index.update_count(self.session_id, count)
 
     def _after_save(self, image, path) -> None:
-        if not self.settings.get("paste_into_notes", True):
+        if smoke_mode() or not self.settings.get("paste_into_notes", True):
             return
         hint = str(self.settings.get("paste_target_hint") or "").strip()
         extra = [hint] if hint else None
-        result = paste_image_into_notes(image, extra)
+        snapshot = image.copy()
+        result = paste_image_into_notes(snapshot, extra)
         log.info("paste result: %s (%s)", result, path)
 
     def open_control_panel(self) -> None:

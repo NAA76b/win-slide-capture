@@ -112,6 +112,7 @@ def control_panel(
     change_detection = tk.BooleanVar(value=bool(settings.get("change_detection", True)))
     paste_into_notes = tk.BooleanVar(value=bool(settings.get("paste_into_notes", True)))
     quiet = tk.BooleanVar(value=bool(settings.get("quiet_notifications", True)))
+    show_panel = tk.BooleanVar(value=bool(settings.get("show_control_panel", True)))
     notes_dir = tk.StringVar(value=str(notes_dir_from(settings)))
     poll = tk.StringVar(value=str(int(float(settings.get("poll_seconds") or 10))))
     paste_hint = tk.StringVar(value=settings.get("paste_target_hint") or "")
@@ -126,8 +127,8 @@ def control_panel(
     if not settings_only:
         actions = ttk.Frame(outer)
         actions.pack(fill="x", pady=6)
-        start_btn = tk.Button(actions, text="START", font=("Segoe UI", 14, "bold"), width=12, command=lambda: _start())
-        stop_btn = tk.Button(actions, text="STOP", font=("Segoe UI", 14, "bold"), width=12, command=lambda: _stop())
+        start_btn = ttk.Button(actions, text="START", command=lambda: _start())
+        stop_btn = ttk.Button(actions, text="STOP", command=lambda: _stop())
         start_btn.pack(side="left", padx=4)
         stop_btn.pack(side="left", padx=4)
         if capturing:
@@ -141,6 +142,7 @@ def control_panel(
     ttk.Checkbutton(box, text="Also save an unchanged frame every 30 seconds", variable=keepalive).pack(anchor="w")
     ttk.Checkbutton(box, text="Check for updates automatically", variable=auto_update).pack(anchor="w")
     ttk.Checkbutton(box, text="Start Slide Capture when Windows starts", variable=start_win).pack(anchor="w")
+    ttk.Checkbutton(box, text="Open this window when Slide Capture starts", variable=show_panel).pack(anchor="w")
 
     form = ttk.LabelFrame(outer, text="Capture", padding=8)
     form.pack(fill="x", pady=6)
@@ -171,7 +173,7 @@ def control_panel(
             poll_s = float(poll.get())
             mon = int(monitor.get())
         except ValueError:
-            show_error("Settings", "Monitor number and seconds must be numbers.")
+            status.set("Monitor number and seconds must be numbers.")
             return None
         updated = dict(settings)
         updated.update(
@@ -185,6 +187,7 @@ def control_panel(
                 "change_detection": bool(change_detection.get()),
                 "paste_into_notes": bool(paste_into_notes.get()),
                 "quiet_notifications": bool(quiet.get()),
+                "show_control_panel": bool(show_panel.get()),
                 "paste_target_hint": paste_hint.get().strip(),
                 "notes_dir": notes_dir.get().strip(),
                 "poll_seconds": max(10.0, poll_s),
