@@ -1,0 +1,64 @@
+name: Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to test"
+        required: true
+        default: "v0.1.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ github.event.inputs.version }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+      - name: Wait for published release
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $url = "https://github.com/NAA76b/win-slide-capture/releases/download/$tag/SHA256SUMS.txt"
+          for ($i = 0; $i -lt 30; $i++) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile "$env:TEMP\SHA256SUMS.txt"
+              if (Test-Path "$env:TEMP\SHA256SUMS.txt") { exit 0 }
+            } catch {}
+            Start-Sleep -Seconds 10
+          }
+          throw "Release asset not found: $url"
+      - name: Install Python deps for helper checks
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run published-installer smoke test
+        shell: pwsh
+        run: |
+          powershell -STA -NoProfile -ExecutionPolicy Bypass -File scripts\smoke_windows.ps1 -Version "${{ steps.ver.outputs.tag }}" -OutDir smoke-out
+      - name: Upload smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-smoke-${{ steps.ver.outputs.tag }}
+          path: smoke-out
+          if-no-files-found: warn
