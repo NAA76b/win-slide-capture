@@ -1,0 +1,10 @@
+"""Application version. Keep in sync with installer/slidecapture.iss and release tags."""
+
+__version__ = "0.1.0"
+APP_NAME = "Slide Capture"
+APP_ID = "SlideCapture"
+GITHUB_OWNER = "NAA76b"
+GITHUB_REPO = "win-slide-capture"
+GITHUB_URL = f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}"
+RELEASES_API = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
+ISSUES_NEW = f"{GITHUB_URL}/issues/new"

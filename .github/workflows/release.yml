@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag.TrimStart("v")
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt pyinstaller
+      - name: Run tests
+        env:
+          PYTHONPATH: src
+        run: python -m pytest -q
+      - name: Stamp version
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          (Get-Content src\slidecapture\version.py) -replace '__version__ = ".*"', "__version__ = `"$version`"" | Set-Content src\slidecapture\version.py
+      - name: Build exe
+        run: pyinstaller --noconfirm packaging/slidecapture.spec
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc "/DMyAppVersion=$version" installer\slidecapture.iss
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $files = @("dist\SlideCapture.exe", "dist\SlideCapture-Setup-v$version.exe")
+          $lines = foreach ($f in $files) {
+            if (-not (Test-Path $f)) { throw "missing $f" }
+            $hash = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+            $name = Split-Path $f -Leaf
+            "$hash  $name"
+          }
+          $lines | Set-Content -Encoding ascii dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $version = "${{ steps.ver.outputs.version }}"
+          gh release create $tag `
+            "dist\SlideCapture.exe" `
+            "dist\SlideCapture-Setup-v$version.exe" `
+            "dist\SHA256SUMS.txt" `
+            --title "Slide Capture $tag" `
+            --notes "Windows 10/11 installer (no admin needed) and portable exe.`n`nDownload **SlideCapture-Setup-$tag.exe**, run it, then use Ctrl+Alt+S to start capturing.`n`nSHA256 checksums are in SHA256SUMS.txt."
