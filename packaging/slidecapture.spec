@@ -1,10 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec: one-file windowed SlideCapture.exe."""
+import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
 SRC = ROOT / "src"
 ICON = ROOT / "assets" / "icon.ico"
+VERSION_INFO = ROOT / "packaging" / "file_version_info.txt"
+MANIFEST = ROOT / "packaging" / "slidecapture.manifest"
+
+sys.path.insert(0, str(ROOT / "packaging"))
+from write_version_info import write as write_version_info
+
+write_version_info(VERSION_INFO)
 
 a = Analysis(
     [str(ROOT / "run_slidecapture.py")],
@@ -47,4 +55,6 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=str(ICON) if ICON.exists() else None,
+    version=str(VERSION_INFO),
+    manifest=str(MANIFEST),
 )

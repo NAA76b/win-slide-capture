@@ -39,6 +39,13 @@ jobs:
           (Get-Content src\slidecapture\version.py) -replace '__version__ = ".*"', "__version__ = `"$version`"" | Set-Content src\slidecapture\version.py
       - name: Build exe
         run: pyinstaller --noconfirm packaging/slidecapture.spec
+      - name: Sign the app when a certificate is configured
+        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sign_release.ps1 -Path dist\SlideCapture.exe
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build installer
@@ -51,6 +58,15 @@ jobs:
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc "/DMyAppVersion=$version" installer\slidecapture.iss
+      - name: Sign the installer when a certificate is configured
+        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sign_release.ps1 -Path "dist\SlideCapture-Setup-v$version.exe"
       - name: Write checksums
         shell: pwsh
         run: |
