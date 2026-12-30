@@ -5,6 +5,7 @@ import logging
 import sys
 from pathlib import Path
 
+from slidecapture.store import is_store_build
 from slidecapture.version import APP_ID
 
 log = logging.getLogger(__name__)
@@ -21,6 +22,9 @@ def _exe_command() -> str:
 def set_start_with_windows(enabled: bool) -> None:
     if sys.platform != "win32":
         log.info("Start with Windows is only applied on Windows (enabled=%s)", enabled)
+        return
+    if is_store_build():
+        log.info("Start with Windows is managed in Windows Settings for the Store version")
         return
     import winreg
 

@@ -13,6 +13,7 @@ from typing import Callable
 from slidecapture.capture import list_monitors, list_windows
 from slidecapture.notes import SessionIndex, SessionRecord
 from slidecapture.settings import notes_dir_from
+from slidecapture.store import is_store_build
 
 log = logging.getLogger(__name__)
 
@@ -126,12 +127,18 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.
     ttk.Checkbutton(frm, text="Paste each new slide into the open Wispr Flow note", variable=paste_flow).grid(
         row=6, column=0, columnspan=2, **pad
     )
-    ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
-        row=7, column=0, columnspan=2, **pad
-    )
-    ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
-        row=8, column=0, columnspan=2, **pad
-    )
+    if is_store_build():
+        ttk.Label(frm, text="Updates come from the Microsoft Store.").grid(row=7, column=0, columnspan=2, **pad)
+        ttk.Label(frm, text="To start with Windows, use Windows Settings > Apps > Startup.").grid(
+            row=8, column=0, columnspan=2, **pad
+        )
+    else:
+        ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
+            row=7, column=0, columnspan=2, **pad
+        )
+        ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
+            row=8, column=0, columnspan=2, **pad
+        )
 
     ttk.Label(frm, text="Notes folder").grid(row=9, column=0, **pad)
     notes_row = ttk.Frame(frm)

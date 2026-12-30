@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from slidecapture.paths import default_notes_dir, ensure_app_dirs, settings_path
+from slidecapture.store import is_store_build
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,9 @@ def load_settings(path: Path | None = None) -> dict[str, Any]:
     ensure_app_dirs()
     target = path or settings_path()
     data = deepcopy(DEFAULTS)
+    if is_store_build():
+        # Reading another app's note and pasting into it is opt-in for Store users.
+        data["paste_to_flow"] = False
     if target.exists():
         try:
             loaded = json.loads(target.read_text(encoding="utf-8-sig"))
