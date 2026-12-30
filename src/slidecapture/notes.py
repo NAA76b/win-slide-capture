@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from slidecapture.diff import compare, fingerprint, is_blank
+from slidecapture.diff import compare, fingerprint, is_blank, same_slide
 from slidecapture.paths import ensure_app_dirs, sessions_db_path
 
 log = logging.getLogger(__name__)
@@ -176,6 +176,15 @@ class CaptureSession:
         self.last_saved_at = 0.0
         self.count = 0
         self.first = True
+        self.saved_fps: list[tuple[object, tuple[int, int]]] = []
+        self.last_path: Path | None = None
+
+    def _remember(self, fp, size: tuple[int, int]) -> None:
+        self.prev_fp = fp
+        self.prev_size = size
+
+    def _already_saved(self, fp, size: tuple[int, int]) -> bool:
+        return any(same_slide(saved_fp, fp, saved_size, size) for saved_fp, saved_size in self.saved_fps)
 
     def consider(self, image: Image.Image, motion_image: Image.Image | None) -> str:
         fp = fingerprint(image)
@@ -183,36 +192,42 @@ class CaptureSession:
             return "blank"
         t = time.time()
         if self.prev_fp is None:
-            self._save(image, "first")
-            self.prev_fp = fp
-            self.prev_size = image.size
+            self._save(image, "first", fp)
+            self._remember(fp, image.size)
             return "saved-first"
 
         motion_fp = fingerprint(motion_image) if motion_image is not None else None
         result = compare(self.prev_fp, fp, motion_fp, self.prev_size, image.size)
         if result.changed:
-            self._save(image, result.reason)
-            self.prev_fp = fp
-            self.prev_size = image.size
+            if self._already_saved(fp, image.size):
+                self._remember(fp, image.size)
+                return "repeat"
+            self._save(image, result.reason, fp)
+            self._remember(fp, image.size)
             return "saved-" + result.reason
 
         if self.keepalive and (t - self.last_saved_at) >= KEEPALIVE_S:
-            self._save(image, "keepalive")
-            self.prev_fp = fp
-            self.prev_size = image.size
+            if self._already_saved(fp, image.size):
+                self._remember(fp, image.size)
+                return "repeat"
+            self._save(image, "keepalive", fp)
+            self._remember(fp, image.size)
             return "saved-keepalive"
 
         # Advance the baseline on unchanged polls so slow drift does not accumulate.
         # Content changes are judged against the immediately previous poll (10s cadence).
-        self.prev_fp = fp
-        self.prev_size = image.size
+        self._remember(fp, image.size)
         return result.reason
 
-    def _save(self, image: Image.Image, reason: str) -> None:
+    def _save(self, image: Image.Image, reason: str, fp=None) -> None:
         self.count += 1
         name = f"{self.count:03d}.png"
         path = self.slides / name
         image.save(path, "PNG")
+        self.last_path = path
+        if fp is None:
+            fp = fingerprint(image)
+        self.saved_fps.append((fp, image.size))
         stamp = now_local().strftime("%H:%M:%S")
         line = f"- **{stamp}** ({reason}) ![](slides/{name})\n"
         with self.note.open("a", encoding="utf-8") as f:

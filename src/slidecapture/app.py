@@ -16,6 +16,7 @@ from slidecapture.autostart import set_start_with_windows
 from slidecapture.capture import CaptureTarget
 from slidecapture.commands import CommandWatcher, smoke_mode
 from slidecapture.crash import github_issue_url, install_crash_hooks
+from slidecapture.flow_note import paste_image_into_flow_note
 from slidecapture.instance import acquire_app_lock
 from slidecapture.logging_setup import setup_logging
 from slidecapture.notes import (
@@ -157,6 +158,7 @@ class SlideCaptureApp:
             mode=str(self.settings.get("capture_mode") or "monitor"),
             monitor=int(self.settings.get("monitor") or 1),
             window_title=str(self.settings.get("window_title") or ""),
+            prefer_meeting=bool(self.settings.get("paste_to_flow", True)),
         )
         if self.runner:
             self.runner.shutdown()
@@ -173,6 +175,20 @@ class SlideCaptureApp:
     def _on_saved(self, count: int) -> None:
         if self.session_id is not None:
             self.index.update_count(self.session_id, count)
+        if not self.settings.get("paste_to_flow", True):
+            return
+        path = self.session.last_path if self.session is not None else None
+        if path is None or not path.exists():
+            return
+        try:
+            image = Image.open(path)
+            image.load()
+            if paste_image_into_flow_note(image):
+                self.notify("Pasted a new slide into the Wispr Flow note.")
+            else:
+                log.warning("Saved %s but did not paste it into Wispr Flow", path)
+        except Exception:
+            log.exception("Wispr Flow paste failed for %s", path)
 
     def _end_session(self) -> None:
         if self.runner:

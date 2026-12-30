@@ -63,7 +63,8 @@ def first_run_dialog() -> None:
         "Slide Capture",
         "Slide Capture is running in the tray (near the clock).\n\n"
         "Press Ctrl+Alt+S to start or stop capturing.\n"
-        "Notes are saved in Documents\\SlideCapture.\n\n"
+        "Notes are saved in Documents\\SlideCapture.\n"
+        "Each new slide is also pasted into the open Wispr Flow meeting note.\n\n"
         "Right-click the tray icon for Start, notes, settings, and Quit.",
     )
 
@@ -78,6 +79,7 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
     monitor = tk.StringVar(value=str(settings.get("monitor") or 1))
     window_title = tk.StringVar(value=settings.get("window_title") or "")
     keepalive = tk.BooleanVar(value=bool(settings.get("keepalive")))
+    paste_flow = tk.BooleanVar(value=bool(settings.get("paste_to_flow", True)))
     auto_update = tk.BooleanVar(value=bool(settings.get("auto_update")))
     start_win = tk.BooleanVar(value=bool(settings.get("start_with_windows")))
     notes_dir = tk.StringVar(value=str(notes_dir_from(settings)))
@@ -103,16 +105,19 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
     ttk.Checkbutton(frm, text="Also save an unchanged frame every 30 seconds", variable=keepalive).grid(
         row=5, column=0, columnspan=2, **pad
     )
-    ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
+    ttk.Checkbutton(frm, text="Paste each new slide into the open Wispr Flow note", variable=paste_flow).grid(
         row=6, column=0, columnspan=2, **pad
     )
-    ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
+    ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
         row=7, column=0, columnspan=2, **pad
     )
+    ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
+        row=8, column=0, columnspan=2, **pad
+    )
 
-    ttk.Label(frm, text="Notes folder").grid(row=8, column=0, **pad)
+    ttk.Label(frm, text="Notes folder").grid(row=9, column=0, **pad)
     notes_row = ttk.Frame(frm)
-    notes_row.grid(row=8, column=1, **pad)
+    notes_row.grid(row=9, column=1, **pad)
     ttk.Entry(notes_row, textvariable=notes_dir, width=32).pack(side="left")
 
     def browse() -> None:
@@ -136,6 +141,7 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
                 "monitor": max(1, mon),
                 "window_title": window_title.get().strip(),
                 "keepalive": bool(keepalive.get()),
+                "paste_to_flow": bool(paste_flow.get()),
                 "auto_update": bool(auto_update.get()),
                 "start_with_windows": bool(start_win.get()),
                 "notes_dir": notes_dir.get().strip(),
@@ -146,7 +152,7 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
         root.destroy()
 
     btns = ttk.Frame(frm)
-    btns.grid(row=9, column=0, columnspan=2, pady=10)
+    btns.grid(row=10, column=0, columnspan=2, pady=10)
     ttk.Button(btns, text="Save", command=save).pack(side="left", padx=6)
     ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
     root.mainloop()
