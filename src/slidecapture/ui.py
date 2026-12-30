@@ -69,11 +69,29 @@ def first_run_dialog() -> None:
     )
 
 
-def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
-    root = tk.Tk()
-    root.title("Slide Capture settings")
+def _dialog(title: str, parent: tk.Misc | None) -> tk.Tk | tk.Toplevel:
+    if parent is None:
+        root: tk.Tk | tk.Toplevel = tk.Tk()
+    else:
+        root = tk.Toplevel(parent)
+        root.transient(parent)
+    root.title(title)
+    root.configure(bg="#f3f5f7")
     root.attributes("-topmost", True)
     root.resizable(False, False)
+    return root
+
+
+def _finish_dialog(root: tk.Tk | tk.Toplevel, parent: tk.Misc | None) -> None:
+    if parent is None:
+        root.mainloop()
+    else:
+        root.grab_set()
+        parent.wait_window(root)
+
+
+def settings_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.Misc | None = None) -> None:
+    root = _dialog("Slide Capture settings", parent)
 
     mode = tk.StringVar(value=settings.get("capture_mode") or "monitor")
     monitor = tk.StringVar(value=str(settings.get("monitor") or 1))
@@ -118,7 +136,7 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
     ttk.Label(frm, text="Notes folder").grid(row=9, column=0, **pad)
     notes_row = ttk.Frame(frm)
     notes_row.grid(row=9, column=1, **pad)
-    ttk.Entry(notes_row, textvariable=notes_dir, width=32).pack(side="left")
+    ttk.Entry(notes_row, textvariable=notes_dir, width=48).pack(side="left")
 
     def browse() -> None:
         chosen = filedialog.askdirectory(parent=root, initialdir=notes_dir.get())
@@ -155,13 +173,12 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
     btns.grid(row=10, column=0, columnspan=2, pady=10)
     ttk.Button(btns, text="Save", command=save).pack(side="left", padx=6)
     ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
-    root.mainloop()
+    _finish_dialog(root, parent)
 
 
-def picker_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
-    root = tk.Tk()
-    root.title("Choose what to capture")
-    root.attributes("-topmost", True)
+def picker_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.Misc | None = None) -> None:
+    root = _dialog("Choose what to capture", parent)
+    root.resizable(True, True)
     root.geometry("520x420")
 
     ttk.Label(root, text="Pick a monitor or a window, then click Use selected.").pack(anchor="w", padx=10, pady=8)
@@ -209,13 +226,12 @@ def picker_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
     btns.pack(pady=8)
     ttk.Button(btns, text="Use selected", command=use_selected).pack(side="left", padx=6)
     ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
-    root.mainloop()
+    _finish_dialog(root, parent)
 
 
-def sessions_dialog(index: SessionIndex) -> None:
-    root = tk.Tk()
-    root.title("Slide Capture notes")
-    root.attributes("-topmost", True)
+def sessions_dialog(index: SessionIndex, parent: tk.Misc | None = None) -> None:
+    root = _dialog("Slide Capture notes", parent)
+    root.resizable(True, True)
     root.geometry("640x400")
 
     columns = ("title", "started", "images")
@@ -273,4 +289,4 @@ def sessions_dialog(index: SessionIndex) -> None:
     ttk.Button(btns, text="Delete", command=delete).pack(side="left", padx=4)
     ttk.Button(btns, text="Close", command=root.destroy).pack(side="left", padx=4)
     refresh()
-    root.mainloop()
+    _finish_dialog(root, parent)

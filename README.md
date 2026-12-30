@@ -17,8 +17,8 @@ The installer adds a Start Menu shortcut, an optional "start with Windows" check
 
 ## Use it
 
-- The app lives in the tray (near the clock).
-- Press **Ctrl+Alt+S** to start or stop capturing. The tray menu also has **Start**, **Stop**, and **Quit**.
+- Slide Capture opens a window with **Start capturing**, the Wispr Flow note status, and the slide count. Closing the window leaves the app in the tray (near the clock).
+- Press **Ctrl+Alt+S** to start or stop capturing. The tray menu also has **Open Slide Capture**, **Start**, **Stop**, and **Quit**.
 - Default capture is the primary monitor. If a Teams, Zoom, or Meet window is open, capture uses that window so a covering note window is not saved instead of the share.
 - Each start creates a folder under `Documents\SlideCapture\` with PNG slides and `note.md`.
 - While a Wispr Flow meeting note is open, each new unique slide is pasted into that note. Going back to a slide already captured in this session does not paste it again. Turn this off in Settings.

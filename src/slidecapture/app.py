@@ -35,7 +35,7 @@ from slidecapture.paths import (
 )
 from slidecapture.runner import Runner
 from slidecapture.settings import load_settings, notes_dir_from, save_settings
-from slidecapture.ui import first_run_dialog, open_path, picker_dialog, sessions_dialog, settings_dialog, show_error, show_info
+from slidecapture.ui import open_path, picker_dialog, sessions_dialog, settings_dialog, show_error, show_info
 from slidecapture.updater import UPDATE_EXIT, check_for_update, download_and_verify, launch_silent_installer
 from slidecapture.version import APP_NAME, __version__
 
@@ -82,6 +82,8 @@ class SlideCaptureApp:
         self.session_id: int | None = None
         self.target: CaptureTarget | None = None
         self.status = "Paused"
+        self.last_action = "Waiting to start"
+        self.window = None
         self._ui_queue: queue.Queue = queue.Queue()
         self._stop_update = threading.Event()
         self._ui_thread = threading.Thread(target=self._ui_loop, name="ui", daemon=True)
@@ -90,14 +92,31 @@ class SlideCaptureApp:
         self.start_capture_on_launch = False
 
     def _ui_loop(self) -> None:
-        while True:
-            fn = self._ui_queue.get()
-            if fn is None:
-                return
-            try:
-                fn()
-            except Exception:
-                log.exception("UI action failed")
+        if smoke_mode():
+            while True:
+                fn = self._ui_queue.get()
+                if fn is None:
+                    return
+                try:
+                    fn()
+                except Exception:
+                    log.exception("UI action failed")
+            return
+        try:
+            from slidecapture.window import ControlWindow
+
+            self.window = ControlWindow(self)
+            self.window.run()
+        except Exception:
+            log.exception("Main window failed; dialogs still work from the tray")
+            while True:
+                fn = self._ui_queue.get()
+                if fn is None:
+                    return
+                try:
+                    fn()
+                except Exception:
+                    log.exception("UI action failed")
 
     def tooltip(self) -> str:
         state = "capturing" if self.runner and self.runner.running.is_set() else "paused"
@@ -105,6 +124,8 @@ class SlideCaptureApp:
 
     def set_status(self, text: str) -> None:
         self.status = text
+        if text and not text.startswith("Recovering"):
+            self.last_action = text
         if self.icon is not None:
             try:
                 active = bool(self.runner and self.runner.running.is_set())
@@ -115,6 +136,7 @@ class SlideCaptureApp:
 
     def notify(self, message: str) -> None:
         log.info(message)
+        self.last_action = message
         if self.icon is not None:
             try:
                 self.icon.notify(message, APP_NAME)
@@ -122,7 +144,27 @@ class SlideCaptureApp:
                 pass
 
     def _run_ui(self, fn) -> None:
+        if self.window is not None:
+            self.window.call(fn)
+            return
         self._ui_queue.put(fn)
+
+    def show_window(self) -> None:
+        if self.window is not None:
+            self.window.call(self.window.show)
+
+    def keep_window_in_front(self) -> None:
+        if self.window is None:
+            return
+
+        def _lift() -> None:
+            try:
+                if self.window.root.state() != "withdrawn":
+                    self.window.show()
+            except Exception:
+                log.exception("Could not bring the Slide Capture window forward")
+
+        self.window.call(_lift)
 
     def start_capture(self) -> None:
         if self.runner and self.runner.running.is_set():
@@ -133,12 +175,14 @@ class SlideCaptureApp:
         self.runner.set_active(True)
         self.set_status("Capturing")
         self.notify("Capturing. Press Ctrl+Alt+S to stop.")
+        self.keep_window_in_front()
 
     def stop_capture(self) -> None:
         if self.runner:
             self.runner.set_active(False)
         self.set_status("Paused")
         self.notify("Capture paused.")
+        self.keep_window_in_front()
 
     def toggle_capture(self) -> None:
         if self.runner and self.runner.running.is_set():
@@ -180,15 +224,18 @@ class SlideCaptureApp:
         path = self.session.last_path if self.session is not None else None
         if path is None or not path.exists():
             return
+        self.last_action = "Pasting the new slide into Wispr Flow…"
         try:
             image = Image.open(path)
             image.load()
             if paste_image_into_flow_note(image):
                 self.notify("Pasted a new slide into the Wispr Flow note.")
             else:
+                self.last_action = "Saved the slide. The Wispr Flow note was not updated."
                 log.warning("Saved %s but did not paste it into Wispr Flow", path)
         except Exception:
             log.exception("Wispr Flow paste failed for %s", path)
+        self.keep_window_in_front()
 
     def _end_session(self) -> None:
         if self.runner:
@@ -291,7 +338,10 @@ class SlideCaptureApp:
     def quit(self, update: bool = False) -> None:
         log.info("Quitting (update=%s)", update)
         self._stop_update.set()
-        self._ui_queue.put(None)
+        if self.window is not None:
+            self.window.close()
+        else:
+            self._ui_queue.put(None)
         if getattr(self, "commands", None) is not None:
             self.commands.shutdown()
         self._end_session()
@@ -329,14 +379,25 @@ class SlideCaptureApp:
             self.toggle_capture()
 
         menu = pystray.Menu(
-            Item("Start", on_start, default=True),
+            Item("Start", on_start),
             Item("Stop", on_stop),
             Item("Start / stop", on_toggle),
             pystray.Menu.SEPARATOR,
-            Item("Choose monitor or window…", lambda i, it: self._run_ui(lambda: picker_dialog(self.settings, self.apply_settings))),
+            Item("Open Slide Capture", lambda i, it: self.show_window(), default=True),
+            Item(
+                "Choose monitor or window…",
+                lambda i, it: self._run_ui(
+                    lambda: picker_dialog(self.settings, self.apply_settings, parent=self.window.root if self.window else None)
+                ),
+            ),
             Item("Open notes", lambda i, it: self.open_notes()),
-            Item("Sessions…", lambda i, it: self._run_ui(lambda: sessions_dialog(self.index))),
-            Item("Settings…", lambda i, it: self._run_ui(lambda: settings_dialog(self.settings, self.apply_settings))),
+            Item("Sessions…", lambda i, it: self._run_ui(lambda: sessions_dialog(self.index, parent=self.window.root if self.window else None))),
+            Item(
+                "Settings…",
+                lambda i, it: self._run_ui(
+                    lambda: settings_dialog(self.settings, self.apply_settings, parent=self.window.root if self.window else None)
+                ),
+            ),
             pystray.Menu.SEPARATOR,
             Item("Open logs", lambda i, it: self.open_logs()),
             Item("Report a problem", lambda i, it: self.report_problem()),
@@ -356,7 +417,6 @@ class SlideCaptureApp:
         if not self.settings.get("first_run_done") and not smoke_mode():
             self.settings["first_run_done"] = True
             save_settings(self.settings)
-            self._run_ui(first_run_dialog)
         try:
             self.run_tray()
         except Exception:
