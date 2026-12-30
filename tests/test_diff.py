@@ -1,7 +1,7 @@
 """Synthetic tests for the luma-grid diff. Run: python -m pytest -q tests/test_diff.py"""
 from PIL import Image, ImageDraw
 
-from slidecapture.diff import compare, fingerprint, is_blank
+from slidecapture.diff import compare, fingerprint, is_blank, same_slide
 
 
 def solid(color, size=(1280, 720)):
@@ -76,3 +76,13 @@ def test_tiny_size_change_ignored():
     a = fingerprint(slide("Agenda"))
     r = compare(a, a.copy(), prev_size=(1280, 720), cur_size=(1290, 725))
     assert r.changed is False
+
+
+def test_same_slide_ignores_small_flicker_and_rejects_a_new_page():
+    base = slide("Agenda")
+    flicker = base.copy()
+    draw = ImageDraw.Draw(flicker)
+    draw.rectangle((40, 640, 180, 680), fill=(10, 10, 10))
+    other = slide("Budget", bg=(20, 20, 20))
+    assert same_slide(fingerprint(base), fingerprint(flicker), base.size, flicker.size) is True
+    assert same_slide(fingerprint(base), fingerprint(other), base.size, other.size) is False

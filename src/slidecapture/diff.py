@@ -24,6 +24,9 @@ CHANGE_THRESH = 16.0
 MOTION_THRESH = 8.0
 MOTION_DILATE = 2
 SIZE_CHANGE_FRAC = 0.05
+# Same slide after a name-tag or clock flicker. Distinct deck slides differed by 25+ blocks.
+REPEAT_BLOCKS = 16
+IGNORE_BOTTOM_ROWS = 2
 
 
 def fingerprint(image: Image.Image) -> np.ndarray:
@@ -94,3 +97,23 @@ def compare(
     if n_motion > 0:
         return DiffResult(False, 0, n_motion, "motion-only")
     return DiffResult(False, 0, 0, "unchanged")
+
+
+def same_slide(
+    previous: np.ndarray,
+    current: np.ndarray,
+    prev_size: tuple[int, int] | None = None,
+    cur_size: tuple[int, int] | None = None,
+) -> bool:
+    """True when two frames are the same shared page, ignoring taskbar clock flicker."""
+    if prev_size and cur_size:
+        pw, ph = prev_size
+        cw, ch = cur_size
+        if pw > 0 and ph > 0:
+            if abs(cw - pw) / pw > SIZE_CHANGE_FRAC or abs(ch - ph) / ph > SIZE_CHANGE_FRAC:
+                return False
+    mad = _block_mad(previous, current)
+    if IGNORE_BOTTOM_ROWS > 0 and mad.shape[0] > IGNORE_BOTTOM_ROWS:
+        mad = mad[:-IGNORE_BOTTOM_ROWS, :]
+    changed = int((mad > CHANGE_THRESH).sum())
+    return changed <= REPEAT_BLOCKS

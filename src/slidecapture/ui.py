@@ -63,21 +63,41 @@ def first_run_dialog() -> None:
         "Slide Capture",
         "Slide Capture is running in the tray (near the clock).\n\n"
         "Press Ctrl+Alt+S to start or stop capturing.\n"
-        "Notes are saved in Documents\\SlideCapture.\n\n"
+        "Notes are saved in Documents\\SlideCapture.\n"
+        "Each new slide is also pasted into the open Wispr Flow meeting note.\n\n"
         "Right-click the tray icon for Start, notes, settings, and Quit.",
     )
 
 
-def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
-    root = tk.Tk()
-    root.title("Slide Capture settings")
+def _dialog(title: str, parent: tk.Misc | None) -> tk.Tk | tk.Toplevel:
+    if parent is None:
+        root: tk.Tk | tk.Toplevel = tk.Tk()
+    else:
+        root = tk.Toplevel(parent)
+        root.transient(parent)
+    root.title(title)
+    root.configure(bg="#f3f5f7")
     root.attributes("-topmost", True)
     root.resizable(False, False)
+    return root
+
+
+def _finish_dialog(root: tk.Tk | tk.Toplevel, parent: tk.Misc | None) -> None:
+    if parent is None:
+        root.mainloop()
+    else:
+        root.grab_set()
+        parent.wait_window(root)
+
+
+def settings_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.Misc | None = None) -> None:
+    root = _dialog("Slide Capture settings", parent)
 
     mode = tk.StringVar(value=settings.get("capture_mode") or "monitor")
     monitor = tk.StringVar(value=str(settings.get("monitor") or 1))
     window_title = tk.StringVar(value=settings.get("window_title") or "")
     keepalive = tk.BooleanVar(value=bool(settings.get("keepalive")))
+    paste_flow = tk.BooleanVar(value=bool(settings.get("paste_to_flow", True)))
     auto_update = tk.BooleanVar(value=bool(settings.get("auto_update")))
     start_win = tk.BooleanVar(value=bool(settings.get("start_with_windows")))
     notes_dir = tk.StringVar(value=str(notes_dir_from(settings)))
@@ -103,17 +123,20 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
     ttk.Checkbutton(frm, text="Also save an unchanged frame every 30 seconds", variable=keepalive).grid(
         row=5, column=0, columnspan=2, **pad
     )
-    ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
+    ttk.Checkbutton(frm, text="Paste each new slide into the open Wispr Flow note", variable=paste_flow).grid(
         row=6, column=0, columnspan=2, **pad
     )
-    ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
+    ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
         row=7, column=0, columnspan=2, **pad
     )
+    ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
+        row=8, column=0, columnspan=2, **pad
+    )
 
-    ttk.Label(frm, text="Notes folder").grid(row=8, column=0, **pad)
+    ttk.Label(frm, text="Notes folder").grid(row=9, column=0, **pad)
     notes_row = ttk.Frame(frm)
-    notes_row.grid(row=8, column=1, **pad)
-    ttk.Entry(notes_row, textvariable=notes_dir, width=32).pack(side="left")
+    notes_row.grid(row=9, column=1, **pad)
+    ttk.Entry(notes_row, textvariable=notes_dir, width=48).pack(side="left")
 
     def browse() -> None:
         chosen = filedialog.askdirectory(parent=root, initialdir=notes_dir.get())
@@ -136,6 +159,7 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
                 "monitor": max(1, mon),
                 "window_title": window_title.get().strip(),
                 "keepalive": bool(keepalive.get()),
+                "paste_to_flow": bool(paste_flow.get()),
                 "auto_update": bool(auto_update.get()),
                 "start_with_windows": bool(start_win.get()),
                 "notes_dir": notes_dir.get().strip(),
@@ -146,16 +170,15 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
         root.destroy()
 
     btns = ttk.Frame(frm)
-    btns.grid(row=9, column=0, columnspan=2, pady=10)
+    btns.grid(row=10, column=0, columnspan=2, pady=10)
     ttk.Button(btns, text="Save", command=save).pack(side="left", padx=6)
     ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
-    root.mainloop()
+    _finish_dialog(root, parent)
 
 
-def picker_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
-    root = tk.Tk()
-    root.title("Choose what to capture")
-    root.attributes("-topmost", True)
+def picker_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.Misc | None = None) -> None:
+    root = _dialog("Choose what to capture", parent)
+    root.resizable(True, True)
     root.geometry("520x420")
 
     ttk.Label(root, text="Pick a monitor or a window, then click Use selected.").pack(anchor="w", padx=10, pady=8)
@@ -203,13 +226,12 @@ def picker_dialog(settings: dict, on_save: Callable[[dict], None]) -> None:
     btns.pack(pady=8)
     ttk.Button(btns, text="Use selected", command=use_selected).pack(side="left", padx=6)
     ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
-    root.mainloop()
+    _finish_dialog(root, parent)
 
 
-def sessions_dialog(index: SessionIndex) -> None:
-    root = tk.Tk()
-    root.title("Slide Capture notes")
-    root.attributes("-topmost", True)
+def sessions_dialog(index: SessionIndex, parent: tk.Misc | None = None) -> None:
+    root = _dialog("Slide Capture notes", parent)
+    root.resizable(True, True)
     root.geometry("640x400")
 
     columns = ("title", "started", "images")
@@ -267,4 +289,4 @@ def sessions_dialog(index: SessionIndex) -> None:
     ttk.Button(btns, text="Delete", command=delete).pack(side="left", padx=4)
     ttk.Button(btns, text="Close", command=root.destroy).pack(side="left", padx=4)
     refresh()
-    root.mainloop()
+    _finish_dialog(root, parent)

@@ -30,6 +30,32 @@ def test_capture_session_writes_png_and_note(tmp_path: Path):
     assert "slides/001.png" in note
 
 
+def _page(color, label: str) -> Image.Image:
+    from PIL import ImageDraw
+
+    img = Image.new("RGB", (640, 360), color)
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((40, 40, 600, 320), fill=(255, 255, 255))
+    draw.rectangle((60, 70, 400, 140), fill=color)
+    draw.text((80, 90), label, fill=(255, 255, 255))
+    return img
+
+
+def test_going_back_to_a_saved_slide_is_not_saved_again(tmp_path: Path):
+    session = CaptureSession(tmp_path / "sess", keepalive=True, title="Demo")
+    first = _page((20, 20, 20), "SLIDE ONE")
+    second = _page((230, 230, 230), "SLIDE TWO")
+    assert session.consider(first, None) == "saved-first"
+    assert session.consider(second, second) == "saved-content-changed"
+    assert session.consider(first, first) == "repeat"
+    assert session.count == 2
+    assert session.last_path is not None
+    assert session.last_path.name == "002.png"
+    session.last_saved_at = 0
+    assert session.consider(first, None) == "repeat"
+    assert session.count == 2
+
+
 def test_session_index_rename_and_delete(tmp_path: Path):
     db = tmp_path / "sessions.db"
     index = SessionIndex(db)

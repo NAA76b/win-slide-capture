@@ -2,7 +2,7 @@
 
 **[Download the latest installer here](https://github.com/NAA76b/win-slide-capture/releases/latest)**
 
-Windows 10/11 tray app that saves screenshots when a shared screen changes, and writes them into a Markdown note. Modeled on Granola's snapshot loop, for your own PC.
+Windows 10/11 tray app that saves screenshots when a shared screen changes, writes them into a Markdown note, and pastes each new unique slide into the open Wispr Flow meeting note. Modeled on Granola's snapshot loop, for your own PC.
 
 ## Install (easiest)
 
@@ -17,10 +17,11 @@ The installer adds a Start Menu shortcut, an optional "start with Windows" check
 
 ## Use it
 
-- The app lives in the tray (near the clock).
-- Press **Ctrl+Alt+S** to start or stop capturing. The tray menu also has **Start**, **Stop**, and **Quit**.
-- Default capture is the primary monitor. Use **Choose monitor or window…** if you want a Zoom / Meet / Teams window.
+- Slide Capture opens a window with **Start capturing**, the Wispr Flow note status, and the slide count. Closing the window leaves the app in the tray (near the clock).
+- Press **Ctrl+Alt+S** to start or stop capturing. The tray menu also has **Open Slide Capture**, **Start**, **Stop**, and **Quit**.
+- Default capture is the primary monitor. If a Teams, Zoom, or Meet window is open, capture uses that window so a covering note window is not saved instead of the share.
 - Each start creates a folder under `Documents\SlideCapture\` with PNG slides and `note.md`.
+- While a Wispr Flow meeting note is open, each new unique slide is pasted into that note. Going back to a slide already captured in this session does not paste it again. Turn this off in Settings.
 - Tray **Open notes** opens that folder. **Sessions…** lets you open, rename, or delete past captures.
 
 It does **not** detect "someone is sharing" by itself. Start it when the share begins.
@@ -31,7 +32,8 @@ It does **not** detect "someone is sharing" by itself. Start it when the share b
 - Compares frames on a **320×176 luma grid**, 8×8 blocks. A block counts as changed if its mean difference is over 16.
 - If something changed, waits **1 second** and samples again. Blocks that moved between those two samples are treated as motion (cursor, presenter video) and ignored.
 - Skips blank/black frames.
-- Optional **30 second** keep-alive save of an unchanged frame (Settings).
+- Skips a page that was already saved in this session, including when the share goes back to an earlier slide.
+- Optional **30 second** keep-alive save of an unchanged frame (Settings). A keep-alive of a slide already saved is skipped.
 
 ## Logs, crashes, updates
 
@@ -42,7 +44,7 @@ It does **not** detect "someone is sharing" by itself. Start it when the share b
 
 ## Limits
 
-- Window capture uses the window rectangle. A window sitting on top of the meeting can be included.
+- The Wispr Flow note has to be open on **My thoughts** for the paste to land. If Flow is closed, the slide is still saved in the Slide Capture folder.
 - No automatic share detection, no transcript, no AI keep/skip.
 - Hotkeys can fail if another app owns Ctrl+Alt+S.
 
