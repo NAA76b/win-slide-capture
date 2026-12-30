@@ -80,7 +80,7 @@ MEETING_HINTS = (
     "google meet",
     "meet -",
 )
-MEETING_SKIP = ("meeting recorder", "wispr flow", "slide capture")
+MEETING_SKIP = ("meeting recorder", "wispr flow")
 
 
 def find_meeting_window() -> tuple[int, str] | None:
