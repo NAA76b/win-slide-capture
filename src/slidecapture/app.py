@@ -35,6 +35,7 @@ from slidecapture.paths import (
 )
 from slidecapture.runner import Runner
 from slidecapture.settings import load_settings, notes_dir_from, save_settings
+from slidecapture.store import is_store_build
 from slidecapture.ui import open_path, picker_dialog, sessions_dialog, settings_dialog, show_error, show_info
 from slidecapture.updater import UPDATE_EXIT, check_for_update, download_and_verify, launch_silent_installer
 from slidecapture.version import APP_NAME, __version__
@@ -279,6 +280,8 @@ class SlideCaptureApp:
         webbrowser.open(github_issue_url())
 
     def check_updates(self, silent_if_current: bool = False) -> None:
+        if is_store_build():
+            return
         try:
             info = check_for_update(__version__)
         except Exception as exc:
@@ -401,7 +404,11 @@ class SlideCaptureApp:
             pystray.Menu.SEPARATOR,
             Item("Open logs", lambda i, it: self.open_logs()),
             Item("Report a problem", lambda i, it: self.report_problem()),
-            Item("Check for updates", lambda i, it: self._run_ui(lambda: self.check_updates(False))),
+            Item(
+                "Check for updates",
+                lambda i, it: self._run_ui(lambda: self.check_updates(False)),
+                visible=not is_store_build(),
+            ),
             pystray.Menu.SEPARATOR,
             Item("Quit", lambda i, it: self.quit(False)),
         )
@@ -411,7 +418,8 @@ class SlideCaptureApp:
     def run(self) -> int:
         self.start_hotkeys()
         self.commands.start()
-        threading.Thread(target=self._update_loop, name="updater", daemon=True).start()
+        if not is_store_build():
+            threading.Thread(target=self._update_loop, name="updater", daemon=True).start()
         if self.start_capture_on_launch:
             self.start_capture()
         if not self.settings.get("first_run_done") and not smoke_mode():

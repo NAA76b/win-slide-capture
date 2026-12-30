@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 
+from slidecapture.store import package_family_name
 from slidecapture.version import APP_ID
 
 
@@ -16,6 +17,10 @@ def local_app_data() -> Path:
     if sys.platform == "win32":
         base = os.environ.get("LOCALAPPDATA")
         if base:
+            family = package_family_name()
+            if family:
+                # Windows redirects AppData for Store apps. Use the real folder so Explorer can open it.
+                return Path(base) / "Packages" / family / "LocalCache" / "Local" / APP_ID
             return Path(base) / APP_ID
     return _home() / ".local" / "share" / APP_ID
 
