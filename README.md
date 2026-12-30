@@ -11,7 +11,18 @@ Windows 10/11 tray app that saves screenshots when a shared screen changes, writ
 3. Double-click it. You do **not** need administrator rights.
 4. Leave "Start Slide Capture" checked, then Finish.
 
-If Windows SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**. The app is new and not code-signed yet.
+If Windows SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**. The current download is not code-signed yet. A trusted code-signing certificate is what lets Windows show a publisher name. SmartScreen can still warn on a newly signed file until that file builds a download reputation. A self-signed certificate does not do this.
+
+## Windows signing
+
+Release builds can sign `SlideCapture.exe` and the installer when these GitHub Actions secrets are set:
+
+- `WINDOWS_CERTIFICATE_BASE64` — a Base64 `.pfx` from a trusted certificate authority
+- `WINDOWS_CERTIFICATE_PASSWORD` — the password for that `.pfx`
+
+The certificate has to be issued to you after identity checks. The build cannot create one, and a self-signed certificate will not satisfy Windows. Until those secrets exist, releases stay unsigned and still include the Windows file details: publisher `NAA76b`, product name `Slide Capture`, and the version.
+
+Microsoft's current signing options are on [Code signing options for Windows app developers](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options). Azure Artifact Signing is Microsoft's hosted option. A normal OV certificate from a certificate authority also works with the `.pfx` secrets above.
 
 The installer adds a Start Menu shortcut, an optional "start with Windows" checkbox, and an uninstaller in Settings → Apps.
 

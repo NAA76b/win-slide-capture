@@ -25,6 +25,9 @@ jobs:
   build:
     runs-on: windows-latest
     needs: test
+    env:
+      WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,6 +39,10 @@ jobs:
           pip install -r requirements.txt -r requirements-dev.txt pyinstaller
       - name: Build exe
         run: pyinstaller --noconfirm packaging/slidecapture.spec
+      - name: Sign the app when a certificate is configured
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sign_release.ps1 -Path dist\SlideCapture.exe
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build installer
@@ -47,12 +54,20 @@ jobs:
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc /DMyAppVersion=0.1.0 installer\slidecapture.iss
+      - name: Sign the installer when a certificate is configured
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' }}
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sign_release.ps1 -Path dist\SlideCapture-Setup-v0.1.0.exe
       - name: Smoke-check artifacts
         shell: pwsh
         run: |
           if (-not (Test-Path dist\SlideCapture.exe)) { throw "missing SlideCapture.exe" }
           if (-not (Test-Path dist\SlideCapture-Setup-v0.1.0.exe)) { throw "missing installer" }
+          $info = (Get-Item dist\SlideCapture.exe).VersionInfo
+          if ($info.ProductName -ne "Slide Capture") { throw "SlideCapture.exe is missing its product name" }
+          if ($info.CompanyName -ne "NAA76b") { throw "SlideCapture.exe is missing its publisher" }
           Get-ChildItem dist | Format-Table Name, Length
+          $info | Format-List CompanyName, ProductName, FileDescription, FileVersion
       - uses: actions/upload-artifact@v4
         with:
           name: windows-build
