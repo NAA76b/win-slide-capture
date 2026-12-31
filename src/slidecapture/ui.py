@@ -14,6 +14,7 @@ from slidecapture.capture import list_monitors, list_windows
 from slidecapture.notes import SessionIndex, SessionRecord
 from slidecapture.settings import notes_dir_from
 from slidecapture.store import is_store_build
+from slidecapture.theme import GROUND, INK, LINE, SECONDARY, SURFACE, ActionButton, apply_dialog, font
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ def _dialog(title: str, parent: tk.Misc | None) -> tk.Tk | tk.Toplevel:
         root = tk.Toplevel(parent)
         root.transient(parent)
     root.title(title)
-    root.configure(bg="#f3f5f7")
+    apply_dialog(root)
     root.attributes("-topmost", True)
     root.resizable(False, False)
     return root
@@ -104,53 +105,114 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.
     notes_dir = tk.StringVar(value=str(notes_dir_from(settings)))
     poll = tk.StringVar(value=str(settings.get("poll_seconds") or 10))
 
-    pad = {"padx": 10, "pady": 4, "sticky": "w"}
-    frm = ttk.Frame(root, padding=12)
-    frm.grid(row=0, column=0)
-
-    ttk.Label(frm, text="Capture from").grid(row=0, column=0, **pad)
-    ttk.Radiobutton(frm, text="Monitor", variable=mode, value="monitor").grid(row=0, column=1, **pad)
-    ttk.Radiobutton(frm, text="Window title contains", variable=mode, value="window").grid(row=1, column=1, **pad)
-
-    ttk.Label(frm, text="Monitor number (1 = primary)").grid(row=2, column=0, **pad)
-    ttk.Entry(frm, textvariable=monitor, width=10).grid(row=2, column=1, **pad)
-
-    ttk.Label(frm, text="Window title").grid(row=3, column=0, **pad)
-    ttk.Entry(frm, textvariable=window_title, width=36).grid(row=3, column=1, **pad)
-
-    ttk.Label(frm, text="Seconds between checks").grid(row=4, column=0, **pad)
-    ttk.Entry(frm, textvariable=poll, width=10).grid(row=4, column=1, **pad)
-
-    ttk.Checkbutton(frm, text="Also save an unchanged frame every 30 seconds", variable=keepalive).grid(
-        row=5, column=0, columnspan=2, **pad
+    frm = tk.Frame(root, bg=GROUND)
+    frm.pack(fill="both", expand=True, padx=20, pady=16)
+    tk.Label(frm, text="Settings", bg=GROUND, fg=INK, font=font(18, "bold")).pack(anchor="w")
+    tk.Label(frm, text="Capture, notes, and what happens after each new slide.", bg=GROUND, fg=SECONDARY, font=font(10)).pack(
+        anchor="w", pady=(2, 12)
     )
-    ttk.Checkbutton(frm, text="Paste each new slide into the open Wispr Flow note", variable=paste_flow).grid(
-        row=6, column=0, columnspan=2, **pad
-    )
+
+    card = tk.Frame(frm, bg=SURFACE, highlightbackground=LINE, highlightthickness=1)
+    card.pack(fill="x")
+    body = tk.Frame(card, bg=SURFACE)
+    body.pack(fill="x", padx=16, pady=12)
+
+    def field(label: str) -> None:
+        tk.Label(body, text=label, bg=SURFACE, fg=SECONDARY, font=font(9)).pack(anchor="w", pady=(8, 2))
+
+    field("Capture from")
+    modes = tk.Frame(body, bg=SURFACE)
+    modes.pack(anchor="w")
+    tk.Radiobutton(modes, text="Monitor", variable=mode, value="monitor", bg=SURFACE, fg=INK, font=font(10), activebackground=SURFACE, selectcolor=SURFACE).pack(side="left")
+    tk.Radiobutton(
+        modes,
+        text="Window title contains",
+        variable=mode,
+        value="window",
+        bg=SURFACE,
+        fg=INK,
+        font=font(10),
+        activebackground=SURFACE,
+        selectcolor=SURFACE,
+    ).pack(side="left", padx=(12, 0))
+
+    field("Monitor number (1 = primary)")
+    tk.Entry(body, textvariable=monitor, width=8, font=font(10), relief="solid", bd=1).pack(anchor="w")
+
+    field("Window title")
+    tk.Entry(body, textvariable=window_title, width=46, font=font(10), relief="solid", bd=1).pack(anchor="w", fill="x")
+
+    field("Seconds between checks")
+    tk.Entry(body, textvariable=poll, width=8, font=font(10), relief="solid", bd=1).pack(anchor="w")
+
+    tk.Checkbutton(
+        body,
+        text="Also save an unchanged frame every 30 seconds",
+        variable=keepalive,
+        bg=SURFACE,
+        fg=INK,
+        font=font(10),
+        activebackground=SURFACE,
+        selectcolor=SURFACE,
+        anchor="w",
+    ).pack(anchor="w", pady=(12, 0))
+    tk.Checkbutton(
+        body,
+        text="Paste each new slide into the open Wispr Flow note",
+        variable=paste_flow,
+        bg=SURFACE,
+        fg=INK,
+        font=font(10),
+        activebackground=SURFACE,
+        selectcolor=SURFACE,
+        anchor="w",
+    ).pack(anchor="w", pady=(4, 0))
     if is_store_build():
-        ttk.Label(frm, text="Updates come from the Microsoft Store.").grid(row=7, column=0, columnspan=2, **pad)
-        ttk.Label(frm, text="To start with Windows, use Windows Settings > Apps > Startup.").grid(
-            row=8, column=0, columnspan=2, **pad
-        )
+        tk.Label(body, text="Updates come from the Microsoft Store.", bg=SURFACE, fg=SECONDARY, font=font(9)).pack(anchor="w", pady=(8, 0))
+        tk.Label(
+            body,
+            text="To start with Windows, use Windows Settings > Apps > Startup.",
+            bg=SURFACE,
+            fg=SECONDARY,
+            font=font(9),
+            wraplength=420,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 0))
     else:
-        ttk.Checkbutton(frm, text="Check for updates automatically", variable=auto_update).grid(
-            row=7, column=0, columnspan=2, **pad
-        )
-        ttk.Checkbutton(frm, text="Start Slide Capture when Windows starts", variable=start_win).grid(
-            row=8, column=0, columnspan=2, **pad
-        )
+        tk.Checkbutton(
+            body,
+            text="Check for updates automatically",
+            variable=auto_update,
+            bg=SURFACE,
+            fg=INK,
+            font=font(10),
+            activebackground=SURFACE,
+            selectcolor=SURFACE,
+            anchor="w",
+        ).pack(anchor="w", pady=(4, 0))
+        tk.Checkbutton(
+            body,
+            text="Start Slide Capture when Windows starts",
+            variable=start_win,
+            bg=SURFACE,
+            fg=INK,
+            font=font(10),
+            activebackground=SURFACE,
+            selectcolor=SURFACE,
+            anchor="w",
+        ).pack(anchor="w", pady=(4, 0))
 
-    ttk.Label(frm, text="Notes folder").grid(row=9, column=0, **pad)
-    notes_row = ttk.Frame(frm)
-    notes_row.grid(row=9, column=1, **pad)
-    ttk.Entry(notes_row, textvariable=notes_dir, width=48).pack(side="left")
+    field("Notes folder")
+    notes_row = tk.Frame(body, bg=SURFACE)
+    notes_row.pack(fill="x")
+    tk.Entry(notes_row, textvariable=notes_dir, width=40, font=font(10), relief="solid", bd=1).pack(side="left", fill="x", expand=True)
 
     def browse() -> None:
         chosen = filedialog.askdirectory(parent=root, initialdir=notes_dir.get())
         if chosen:
             notes_dir.set(chosen)
 
-    ttk.Button(notes_row, text="Browse", command=browse).pack(side="left", padx=6)
+    ActionButton(notes_row, "Browse", browse, kind="quiet").pack(side="left", padx=(8, 0))
 
     def save() -> None:
         try:
@@ -176,10 +238,10 @@ def settings_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.
         on_save(updated)
         root.destroy()
 
-    btns = ttk.Frame(frm)
-    btns.grid(row=10, column=0, columnspan=2, pady=10)
-    ttk.Button(btns, text="Save", command=save).pack(side="left", padx=6)
-    ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
+    btns = tk.Frame(frm, bg=GROUND)
+    btns.pack(fill="x", pady=(14, 0))
+    ActionButton(btns, "Save", save, kind="primary").pack(side="left")
+    ActionButton(btns, "Cancel", root.destroy, kind="quiet").pack(side="left", padx=(8, 0))
     _finish_dialog(root, parent)
 
 
@@ -188,7 +250,9 @@ def picker_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.Mi
     root.resizable(True, True)
     root.geometry("520x420")
 
-    ttk.Label(root, text="Pick a monitor or a window, then click Use selected.").pack(anchor="w", padx=10, pady=8)
+    tk.Label(root, text="Pick a monitor or a window, then click Use selected.", bg=GROUND, fg=INK, font=font(10)).pack(
+        anchor="w", padx=16, pady=12
+    )
     columns = ("kind", "detail")
     tree = ttk.Treeview(root, columns=columns, show="headings", height=14)
     tree.heading("kind", text="Type")
@@ -229,10 +293,10 @@ def picker_dialog(settings: dict, on_save: Callable[[dict], None], parent: tk.Mi
         on_save(updated)
         root.destroy()
 
-    btns = ttk.Frame(root)
-    btns.pack(pady=8)
-    ttk.Button(btns, text="Use selected", command=use_selected).pack(side="left", padx=6)
-    ttk.Button(btns, text="Cancel", command=root.destroy).pack(side="left", padx=6)
+    btns = tk.Frame(root, bg=GROUND)
+    btns.pack(pady=12)
+    ActionButton(btns, "Use selected", use_selected, kind="primary").pack(side="left")
+    ActionButton(btns, "Cancel", root.destroy, kind="quiet").pack(side="left", padx=(8, 0))
     _finish_dialog(root, parent)
 
 
@@ -289,11 +353,11 @@ def sessions_dialog(index: SessionIndex, parent: tk.Misc | None = None) -> None:
             index.delete(rec.id, remove_files=True)
             refresh()
 
-    btns = ttk.Frame(root)
-    btns.pack(pady=8)
-    ttk.Button(btns, text="Open folder", command=open_folder).pack(side="left", padx=4)
-    ttk.Button(btns, text="Rename", command=rename).pack(side="left", padx=4)
-    ttk.Button(btns, text="Delete", command=delete).pack(side="left", padx=4)
-    ttk.Button(btns, text="Close", command=root.destroy).pack(side="left", padx=4)
+    btns = tk.Frame(root, bg=GROUND)
+    btns.pack(pady=12)
+    ActionButton(btns, "Open folder", open_folder, kind="quiet").pack(side="left", padx=(0, 8))
+    ActionButton(btns, "Rename", rename, kind="quiet").pack(side="left", padx=(0, 8))
+    ActionButton(btns, "Delete", delete, kind="quiet").pack(side="left", padx=(0, 8))
+    ActionButton(btns, "Close", root.destroy, kind="quiet").pack(side="left")
     refresh()
     _finish_dialog(root, parent)
