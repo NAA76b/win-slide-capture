@@ -25,6 +25,7 @@ DEFAULTS: dict[str, Any] = {
     "last_update_check": 0.0,
     "first_run_done": False,
     "paste_to_flow": True,
+    "ui_style": "affectui",
 }
 
 
@@ -55,6 +56,17 @@ def load_settings(path: Path | None = None) -> dict[str, Any]:
     data["paste_to_flow"] = bool(data.get("paste_to_flow", True))
     if data.get("capture_mode") not in ("monitor", "window"):
         data["capture_mode"] = "monitor"
+    if data.get("ui_style") not in {
+        "inspora",
+        "affectui",
+        "horizonx",
+        "landdding",
+        "bencho",
+        "sixtyfps",
+        "boardui",
+        "transitions",
+    }:
+        data["ui_style"] = "affectui"
     return data
 
 
