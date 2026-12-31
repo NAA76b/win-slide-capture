@@ -3,3 +3,4 @@ Pillow>=10.0
 numpy>=1.26
 pynput>=1.7
 pystray>=0.19
+pywebview>=5.0

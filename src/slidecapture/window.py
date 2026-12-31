@@ -1,267 +1,284 @@
-"""Main Slide Capture window: start, stop, and see where slides are going."""
+"""Main Slide Capture window, drawn as HTML in the Edge WebView."""
 from __future__ import annotations
 
 import logging
 import sys
-import tkinter as tk
+import threading
+from pathlib import Path
 from typing import Callable
 
-from PIL import Image, ImageDraw, ImageTk
-
 from slidecapture.flow_note import live_meeting
-from slidecapture.version import APP_NAME, __version__
+from slidecapture.styles import STYLE_IDS, STYLE_SIZES
+from slidecapture.version import APP_NAME
 
 log = logging.getLogger(__name__)
 
-BG = "#f3f5f7"
-CARD = "#ffffff"
-INK = "#1b2430"
-MUTED = "#5c6b7a"
-LINE = "#d5dde6"
-GREEN = "#1f7a4d"
-GREEN_DARK = "#17633e"
-RED = "#b42318"
-AMBER = "#9a6700"
+
+class _Text:
+    def __init__(self, value: str = ""):
+        self._value = value
+
+    def get(self) -> str:
+        return self._value
+
+    def set(self, value: str) -> None:
+        self._value = value
 
 
-def _dpi() -> None:
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
+class _Action:
+    def __init__(self):
+        self.text = "Start capturing"
 
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:
-        pass
+    def cget(self, key: str) -> str:
+        if key == "text":
+            return self.text
+        raise KeyError(key)
 
 
-def _icon_image(active: bool = False) -> Image.Image:
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    color = (31, 122, 77, 255) if active else (30, 110, 200, 255)
-    draw.rounded_rectangle((4, 4, 60, 60), radius=12, fill=color)
-    draw.rectangle((14, 20, 50, 44), fill=(255, 255, 255, 255))
-    return img
+class _Root:
+    """Stand-in so tray code can ask whether the window is hidden."""
+
+    def __init__(self, window: "ControlWindow"):
+        self._window = window
+
+    def state(self) -> str:
+        return "normal" if self._window.visible else "withdrawn"
+
+
+def web_dir() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS) / "slidecapture" / "web"
+    return Path(__file__).resolve().parent / "web"
+
+
+class Bridge:
+    def __init__(self, window: "ControlWindow"):
+        self._window = window
+
+    def snapshot(self) -> dict:
+        self._window.refresh()
+        return self._window.snapshot()
+
+    def toggle(self) -> dict:
+        self._window.app.toggle_capture()
+        self._window.refresh()
+        return self._window.snapshot()
+
+    def open_notes(self) -> None:
+        self._window.app.open_notes()
+
+    def set_style(self, style_id: str) -> dict:
+        self._window.set_style(style_id)
+        return self._window.snapshot()
+
+    def sessions(self) -> list[dict]:
+        index = getattr(self._window.app, "index", None)
+        if index is None:
+            return []
+        return [
+            {
+                "id": record.id,
+                "title": record.title,
+                "started": record.started_at,
+                "images": record.image_count,
+            }
+            for record in index.list()
+        ]
+
+    def open_session(self, session_id: int) -> None:
+        index = getattr(self._window.app, "index", None)
+        if index is None:
+            return
+        record = index.get(int(session_id))
+        if record is None:
+            return
+        from slidecapture.ui import open_path
+
+        open_path(Path(record.folder))
+
+    def settings(self) -> dict:
+        settings = self._window.app.settings
+        return {
+            "capture_mode": settings.get("capture_mode") or "monitor",
+            "monitor": int(settings.get("monitor") or 1),
+            "window_title": settings.get("window_title") or "",
+            "poll_seconds": float(settings.get("poll_seconds") or 10),
+            "paste_to_flow": bool(settings.get("paste_to_flow", True)),
+            "keepalive": bool(settings.get("keepalive")),
+        }
+
+    def save_settings(self, payload: dict) -> dict:
+        updated = dict(self._window.app.settings)
+        try:
+            poll_s = float(payload.get("poll_seconds") or updated.get("poll_seconds") or 10)
+            monitor = int(payload.get("monitor") or updated.get("monitor") or 1)
+        except (TypeError, ValueError):
+            return self._window.snapshot()
+        mode = payload.get("capture_mode") or "monitor"
+        if mode not in ("monitor", "window"):
+            mode = "monitor"
+        updated.update(
+            {
+                "capture_mode": mode,
+                "monitor": max(1, monitor),
+                "window_title": str(payload.get("window_title") or "").strip(),
+                "poll_seconds": max(2.0, poll_s),
+                "paste_to_flow": bool(payload.get("paste_to_flow")),
+                "keepalive": bool(payload.get("keepalive")),
+            }
+        )
+        self._window.app.apply_settings(updated)
+        self._window.refresh()
+        return self._window.snapshot()
 
 
 class ControlWindow:
-    def __init__(self, app):
-        _dpi()
+    def __init__(self, app, style: str | None = None):
         self.app = app
-        self.root = tk.Tk()
-        self.root.title(APP_NAME)
-        self.root.configure(bg=BG)
-        self.root.geometry("560x660+36+16")
-        self.root.minsize(520, 640)
-        self.root.protocol("WM_DELETE_WINDOW", self.hide)
-        self._photo = ImageTk.PhotoImage(_icon_image(False))
-        self.root.iconphoto(True, self._photo)
-
-        self.status_var = tk.StringVar(value="Ready")
-        self.flow_var = tk.StringVar(value="Checking Wispr Flow…")
-        self.target_var = tk.StringVar(value="Starts when you press Start")
-        self.count_var = tk.StringVar(value="0")
-        self.action_var = tk.StringVar(value="Waiting to start")
-
-        self._build()
-        self.refresh()
-        self.root.after(700, self._tick)
-
-    def _build(self) -> None:
-        pad = tk.Frame(self.root, bg=BG)
-        pad.pack(fill="both", expand=True, padx=22, pady=14)
-
-        tk.Label(pad, text=APP_NAME, bg=BG, fg=INK, font=("Segoe UI", 22, "bold")).pack(anchor="w")
-        tk.Label(
-            pad,
-            text="Saves each new shared slide and pastes it into your Wispr Flow note.",
-            bg=BG,
-            fg=MUTED,
-            font=("Segoe UI", 10),
-            wraplength=500,
-            justify="left",
-        ).pack(anchor="w", pady=(2, 10))
-
-        status = tk.Frame(pad, bg=CARD, highlightbackground=LINE, highlightthickness=1)
-        status.pack(fill="x")
-        inner = tk.Frame(status, bg=CARD)
-        inner.pack(fill="x", padx=16, pady=14)
-        self.status_label = tk.Label(inner, textvariable=self.status_var, bg=CARD, fg=GREEN, font=("Segoe UI", 16, "bold"))
-        self.status_label.pack(anchor="w")
-        tk.Label(inner, text="Ctrl+Alt+S also starts and stops capture.", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w")
-
-        steps = tk.Frame(pad, bg=CARD, highlightbackground=LINE, highlightthickness=1)
-        steps.pack(fill="x", pady=(12, 0))
-        step_inner = tk.Frame(steps, bg=CARD)
-        step_inner.pack(fill="x", padx=16, pady=14)
-        tk.Label(step_inner, text="Before you start", bg=CARD, fg=INK, font=("Segoe UI", 12, "bold")).pack(anchor="w")
-        for line in (
-            "1   Open the Wispr Flow meeting note and stay on My thoughts.",
-            "2   Join the Teams, Zoom, or Meet call.",
-            "3   Press Start when the share begins.",
-        ):
-            tk.Label(step_inner, text=line, bg=CARD, fg=INK, font=("Segoe UI", 10), anchor="w", justify="left").pack(
-                anchor="w", pady=(6, 0)
-            )
-
-        facts = tk.Frame(pad, bg=CARD, highlightbackground=LINE, highlightthickness=1)
-        facts.pack(fill="x", pady=(12, 0))
-        fact_inner = tk.Frame(facts, bg=CARD)
-        fact_inner.pack(fill="x", padx=16, pady=12)
-        self._fact(fact_inner, "Wispr Flow", self.flow_var)
-        self._fact(fact_inner, "Capturing", self.target_var)
-        self._fact(fact_inner, "Slides saved", self.count_var)
-        self._fact(fact_inner, "Last action", self.action_var)
-
-        self.action_btn = tk.Button(
-            pad,
-            text="Start capturing",
-            command=self._toggle,
-            bg=GREEN,
-            fg="white",
-            activebackground=GREEN_DARK,
-            activeforeground="white",
-            relief="flat",
-            font=("Segoe UI", 13, "bold"),
-            cursor="hand2",
-            pady=10,
-        )
-        self.action_btn.pack(fill="x", pady=(12, 8))
-
-        row = tk.Frame(pad, bg=BG)
-        row.pack(fill="x")
-        for text, command in (
-            ("Open notes", self.app.open_notes),
-            ("Sessions", self._sessions),
-            ("Settings", self._settings),
-            ("Quit", lambda: self.app.quit(False)),
-        ):
-            tk.Button(
-                row,
-                text=text,
-                command=command,
-                bg=CARD,
-                fg=INK,
-                relief="solid",
-                bd=1,
-                font=("Segoe UI", 9),
-                cursor="hand2",
-                padx=8,
-                pady=4,
-            ).pack(side="left", padx=(0, 8))
-
-        tk.Label(
-            pad,
-            text="Closing this window leaves Slide Capture in the tray.",
-            bg=BG,
-            fg=MUTED,
-            font=("Segoe UI", 8),
-        ).pack(anchor="w", pady=(8, 0))
-
-    def _fact(self, parent: tk.Frame, label: str, variable: tk.StringVar) -> None:
-        row = tk.Frame(parent, bg=CARD)
-        row.pack(fill="x", pady=3)
-        tk.Label(row, text=label, bg=CARD, fg=MUTED, font=("Segoe UI", 9), width=14, anchor="w").pack(side="left")
-        tk.Label(row, textvariable=variable, bg=CARD, fg=INK, font=("Segoe UI", 9), anchor="w", wraplength=340, justify="left").pack(
-            side="left", fill="x", expand=True
-        )
-
-    def _toggle(self) -> None:
-        self.app.toggle_capture()
+        chosen = style or (app.settings or {}).get("ui_style") or "affectui"
+        self.style_id = chosen if chosen in STYLE_IDS else "affectui"
+        self.status_var = _Text("Ready")
+        self.status_detail_var = _Text("Press Start when the share begins.")
+        self.flow_var = _Text("Checking Wispr Flow…")
+        self.target_var = _Text("Starts when you press Start")
+        self.count_var = _Text("0")
+        self.action_var = _Text("Waiting to start")
+        self.action_btn = _Action()
+        self.root = _Root(self)
+        self.visible = True
+        self.view = None
+        self.api = Bridge(self)
         self.refresh()
 
-    def _settings(self) -> None:
-        from slidecapture.ui import settings_dialog
+    def snapshot(self) -> dict:
+        flow = self.flow_var.get()
+        target = self.target_var.get()
+        return {
+            "style": self.style_id,
+            "status": self.status_var.get(),
+            "detail": self.status_detail_var.get(),
+            "flow": flow,
+            "target": target,
+            "count": self.count_var.get(),
+            "action": self.action_var.get(),
+            "actionLabel": self.action_btn.text,
+            "flowShort": "On" if "is open" in flow else "Off",
+            "targetShort": "Live" if target not in {"Starts when you press Start", "Looking for the meeting window"} else ("Seek" if target.startswith("Looking") else "Idle"),
+        }
 
-        settings_dialog(self.app.settings, self.app.apply_settings, parent=self.root)
+    def set_style(self, style_id: str) -> None:
+        if style_id not in STYLE_IDS:
+            return
+        self.style_id = style_id
+        settings = getattr(self.app, "settings", None)
+        if isinstance(settings, dict):
+            settings["ui_style"] = style_id
+            if "hotkey" in settings:
+                try:
+                    from slidecapture.settings import save_settings
+
+                    save_settings(settings)
+                except Exception:
+                    log.exception("Could not save the selected style")
         self.refresh()
-
-    def _sessions(self) -> None:
-        from slidecapture.ui import sessions_dialog
-
-        sessions_dialog(self.app.index, parent=self.root)
+        if self.view is not None:
+            width, height = STYLE_SIZES[style_id]
+            try:
+                self.view.resize(width, height)
+            except Exception:
+                log.exception("Could not resize the style window")
 
     def call(self, fn: Callable) -> None:
+        threading.Thread(target=self._run_call, args=(fn,), daemon=True).start()
+
+    def _run_call(self, fn: Callable) -> None:
         try:
-            self.root.after(0, fn)
+            fn()
         except Exception:
-            log.exception("Could not schedule UI action")
+            log.exception("UI action failed")
 
     def hide(self) -> None:
-        self.root.withdraw()
+        self.visible = False
+        if self.view is not None:
+            try:
+                self.view.hide()
+            except Exception:
+                log.exception("Could not hide the Slide Capture window")
 
     def show(self) -> None:
-        self.root.deiconify()
-        self.root.lift()
-        self.root.update_idletasks()
-        if sys.platform == "win32":
+        self.visible = True
+        if self.view is not None:
             try:
-                import ctypes
-
-                user32 = ctypes.windll.user32
-                hwnd = int(self.root.winfo_id())
-                parent = user32.GetParent(hwnd)
-                target = parent or hwnd
-                user32.ShowWindow(target, 9)
-                user32.SetForegroundWindow(target)
+                self.view.show()
+                self.view.restore()
             except Exception:
-                log.exception("Could not focus the Slide Capture window")
+                log.exception("Could not show the Slide Capture window")
         self.refresh()
 
     def close(self) -> None:
-        try:
-            self.root.after(0, self.root.destroy)
-        except Exception:
-            pass
-
-    def _tick(self) -> None:
-        self.refresh()
-        try:
-            self.root.after(700, self._tick)
-        except Exception:
-            return
+        if self.view is not None:
+            try:
+                self.view.destroy()
+            except Exception:
+                log.exception("Could not close the Slide Capture window")
 
     def refresh(self) -> None:
         capturing = bool(self.app.runner and self.app.runner.running.is_set())
         recovering = str(self.app.status).startswith("Recovering")
         if recovering:
             self.status_var.set(self.app.status)
-            self.status_label.configure(fg=AMBER)
+            self.status_detail_var.set("Capture paused while Slide Capture recovers.")
         elif capturing:
             self.status_var.set("Capturing")
-            self.status_label.configure(fg=GREEN)
+            self.status_detail_var.set("Watching the shared screen. A new slide is saved once.")
         else:
             self.status_var.set("Ready")
-            self.status_label.configure(fg=INK)
+            self.status_detail_var.set("Press Start when the share begins.")
 
-        self.action_btn.configure(
-            text="Stop capturing" if capturing else "Start capturing",
-            bg=RED if capturing else GREEN,
-            activebackground="#8f1d14" if capturing else GREEN_DARK,
-        )
-        self._photo = ImageTk.PhotoImage(_icon_image(capturing))
-        self.root.iconphoto(True, self._photo)
+        self.action_btn.text = "Stop capturing" if capturing else "Start capturing"
 
         meeting = live_meeting()
         if meeting is None:
-            self.flow_var.set("No meeting note is recording. Slides still save to your notes folder.")
+            flow = "No meeting note is recording. Slides still save to your notes folder."
         else:
             title = meeting[1].strip() or "Untitled meeting"
             if self.app.settings.get("paste_to_flow", True):
-                self.flow_var.set(f'Note "{title}" is open. New slides paste there.')
+                flow = f'Note "{title}" is open. New slides paste there.'
             else:
-                self.flow_var.set(f'Note "{title}" is open. Pasting is turned off in Settings.')
+                flow = f'Note "{title}" is open. Pasting is turned off in Settings.'
+        self.flow_var.set(flow)
 
         if self.app.target is not None and capturing:
-            self.target_var.set(self.app.target.label or "Meeting window")
+            target = self.app.target.label or "Meeting window"
         elif capturing:
-            self.target_var.set("Looking for the meeting window")
+            target = "Looking for the meeting window"
         else:
-            self.target_var.set("Starts when you press Start")
+            target = "Starts when you press Start"
+        self.target_var.set(target)
 
         count = self.app.session.count if self.app.session is not None else 0
         self.count_var.set(str(count))
         self.action_var.set(getattr(self.app, "last_action", "") or self.app.status)
 
     def run(self) -> None:
-        self.root.mainloop()
+        import webview
+
+        html = web_dir() / "index.html"
+        log.info("Opening HTML window from %s", html)
+        width, height = STYLE_SIZES[self.style_id]
+        self.view = webview.create_window(
+            APP_NAME,
+            url=html.as_uri(),
+            js_api=self.api,
+            width=width,
+            height=height,
+            min_size=(420, 520),
+            background_color="#FFFFFF",
+        )
+
+        def on_closing():
+            self.hide()
+            return False
+
+        self.view.events.closing += on_closing
+        webview.start(gui="edgechromium")

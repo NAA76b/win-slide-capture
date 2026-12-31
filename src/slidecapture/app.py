@@ -87,8 +87,6 @@ class SlideCaptureApp:
         self.window = None
         self._ui_queue: queue.Queue = queue.Queue()
         self._stop_update = threading.Event()
-        self._ui_thread = threading.Thread(target=self._ui_loop, name="ui", daemon=True)
-        self._ui_thread.start()
         self.commands = CommandWatcher(self)
         self.start_capture_on_launch = False
 
@@ -149,6 +147,12 @@ class SlideCaptureApp:
             self.window.call(fn)
             return
         self._ui_queue.put(fn)
+
+    def _dialog_parent(self):
+        root = getattr(self.window, "root", None) if self.window is not None else None
+        if root is not None and hasattr(root, "tk"):
+            return root
+        return None
 
     def show_window(self) -> None:
         if self.window is not None:
@@ -390,15 +394,15 @@ class SlideCaptureApp:
             Item(
                 "Choose monitor or window…",
                 lambda i, it: self._run_ui(
-                    lambda: picker_dialog(self.settings, self.apply_settings, parent=self.window.root if self.window else None)
+                    lambda: picker_dialog(self.settings, self.apply_settings, parent=self._dialog_parent())
                 ),
             ),
             Item("Open notes", lambda i, it: self.open_notes()),
-            Item("Sessions…", lambda i, it: self._run_ui(lambda: sessions_dialog(self.index, parent=self.window.root if self.window else None))),
+            Item("Sessions…", lambda i, it: self._run_ui(lambda: sessions_dialog(self.index, parent=self._dialog_parent()))),
             Item(
                 "Settings…",
                 lambda i, it: self._run_ui(
-                    lambda: settings_dialog(self.settings, self.apply_settings, parent=self.window.root if self.window else None)
+                    lambda: settings_dialog(self.settings, self.apply_settings, parent=self._dialog_parent())
                 ),
             ),
             pystray.Menu.SEPARATOR,
@@ -425,16 +429,16 @@ class SlideCaptureApp:
         if not self.settings.get("first_run_done") and not smoke_mode():
             self.settings["first_run_done"] = True
             save_settings(self.settings)
+        # pywebview must own the main thread. The tray icon runs beside it.
+        threading.Thread(target=self._tray_loop, name="tray", daemon=True).start()
+        self._ui_loop()
+        return 0
+
+    def _tray_loop(self) -> None:
         try:
             self.run_tray()
         except Exception:
             log.exception("Tray unavailable; running without an icon")
-            try:
-                while True:
-                    time.sleep(0.4)
-            except KeyboardInterrupt:
-                self.quit(False)
-        return 0
 
 
 def run_app(start_capture: bool = False) -> int:

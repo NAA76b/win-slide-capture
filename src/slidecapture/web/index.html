@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Slide Capture</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body data-style="affectui">
+  <section class="style" data-style="inspora" hidden>
+    <header class="inspora-nav">
+      <strong>Slide Capture</strong>
+      <nav>
+        <button type="button" data-open="styles">Styles</button>
+        <button type="button" data-open="notes">Notes</button>
+        <button type="button" data-open="settings">Settings</button>
+      </nav>
+    </header>
+    <div class="inspora-filters">
+      <span class="on">All</span>
+      <span>Meeting</span>
+      <span>Notes</span>
+      <span>Flow</span>
+      <span class="latest">Latest</span>
+    </div>
+    <div class="inspora-grid">
+      <article class="inspora-hero">
+        <p class="kicker" data-bind="status">Ready</p>
+        <h1 data-bind="detail">Press Start when the share begins.</h1>
+        <button type="button" class="inspora-start" data-action="toggle">Start capturing</button>
+      </article>
+      <article>
+        <p class="kicker">Slides saved</p>
+        <strong class="big" data-bind="count">0</strong>
+        <p data-bind="action">Waiting to start</p>
+      </article>
+      <article>
+        <p class="kicker">Wispr Flow</p>
+        <p data-bind="flow">Checking Wispr Flow…</p>
+      </article>
+      <article class="tall">
+        <p class="kicker">Capture target</p>
+        <p data-bind="target">Starts when you press Start</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="style" data-style="affectui" hidden>
+    <header class="affect-nav">
+      <span>Slide Capture</span>
+      <nav>
+        <button type="button" data-open="styles">Styles</button>
+        <button type="button" data-open="notes">Notes</button>
+        <button type="button" data-open="settings">Settings</button>
+      </nav>
+    </header>
+    <div class="affect-hero">
+      <p class="affect-pill" data-bind="status">Ready</p>
+      <h1>Capture each slide once.</h1>
+      <p class="affect-sub" data-bind="detail">Press Start when the share begins.</p>
+      <div class="affect-actions">
+        <button type="button" class="solid" data-action="toggle">Start capturing</button>
+        <button type="button" class="ghost" data-action="notes">Open notes</button>
+      </div>
+    </div>
+    <dl class="affect-facts">
+      <div><dt>Slides</dt><dd data-bind="count">0</dd></div>
+      <div><dt>Wispr Flow</dt><dd data-bind="flow">Checking Wispr Flow…</dd></div>
+      <div><dt>Target</dt><dd data-bind="target">Starts when you press Start</dd></div>
+      <div><dt>Last action</dt><dd data-bind="action">Waiting to start</dd></div>
+    </dl>
+  </section>
+
+  <section class="style" data-style="horizonx" hidden>
+    <div class="horizon-bar">
+      <span>Live share</span>
+      <p data-bind="detail">Press Start when the share begins.</p>
+      <button type="button" data-open="styles">Styles</button>
+    </div>
+    <header class="horizon-nav">
+      <strong>Slide Capture</strong>
+      <nav>
+        <button type="button" data-open="notes">Notes</button>
+        <button type="button" data-open="settings">Settings</button>
+      </nav>
+    </header>
+    <div class="horizon-hero">
+      <h1 data-bind="status">Ready</h1>
+      <p class="horizon-count" data-bind="slidesLabel">0 slides saved</p>
+      <div class="horizon-actions">
+        <button type="button" class="solid" data-action="toggle">Start capturing</button>
+        <button type="button" class="ghost" data-action="notes">Open notes</button>
+      </div>
+      <p class="horizon-meta" data-bind="flow">Checking Wispr Flow…</p>
+      <p class="horizon-meta" data-bind="target">Starts when you press Start</p>
+      <p class="horizon-meta" data-bind="action">Waiting to start</p>
+    </div>
+  </section>
+
+  <section class="style" data-style="landdding" hidden>
+    <header class="land-nav">
+      <strong>Slide Capture</strong>
+      <label class="land-search"><input type="search" placeholder="Search slides and notes" data-filter></label>
+      <button type="button" class="land-submit" data-action="toggle">Start capturing</button>
+    </header>
+    <div class="land-tabs">
+      <button type="button" data-open="styles">Styles</button>
+      <button type="button" data-open="notes">Notes</button>
+      <button type="button" data-open="settings">Settings</button>
+    </div>
+    <div class="land-intro">
+      <div>
+        <p class="land-updated">Updated just now</p>
+        <h1>Shared slides, saved once, from the meeting in front of you.</h1>
+        <p data-bind="detail">Press Start when the share begins.</p>
+      </div>
+      <div class="land-stats">
+        <div><span>Slides</span><strong data-bind="count">0</strong></div>
+        <div><span>Status</span><strong data-bind="status">Ready</strong></div>
+        <div><span>Flow</span><strong data-bind="flowShort">Off</strong></div>
+        <div><span>Target</span><strong data-bind="targetShort">Idle</strong></div>
+      </div>
+    </div>
+    <div class="land-gallery">
+      <article>
+        <div class="land-shot" data-bind="status">Ready</div>
+        <p data-bind="flow">Checking Wispr Flow…</p>
+      </article>
+      <article>
+        <div class="land-shot dark" data-bind="count">0</div>
+        <p data-bind="target">Starts when you press Start</p>
+      </article>
+      <article>
+        <div class="land-shot warm" data-bind="action">Waiting to start</div>
+        <p>Last action</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="style" data-style="bencho" hidden>
+    <div class="bencho-sale">Slide Capture watches the share and saves each new slide.</div>
+    <header class="bencho-nav">
+      <strong>Slide Capture</strong>
+      <nav>
+        <button type="button" data-open="styles">Styles</button>
+        <button type="button" data-open="notes">Notes</button>
+        <button type="button" data-open="settings">Settings</button>
+      </nav>
+    </header>
+    <div class="bencho-hero">
+      <h1>Interactive capture for the meeting you are in.</h1>
+      <p data-bind="detail">Press Start when the share begins.</p>
+      <button type="button" data-action="toggle">Start capturing</button>
+    </div>
+    <div class="bencho-cards">
+      <article>
+        <span data-bind="status">Ready</span>
+        <strong data-bind="count">0</strong>
+        <p>slides saved</p>
+      </article>
+      <article>
+        <span>Wispr Flow</span>
+        <p data-bind="flow">Checking Wispr Flow…</p>
+      </article>
+      <article>
+        <span class="sponsored">Live</span>
+        <p data-bind="target">Starts when you press Start</p>
+        <p data-bind="action">Waiting to start</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="style" data-style="sixtyfps" hidden>
+    <p class="fps-word">SLIDES</p>
+    <header class="fps-nav">
+      <span>Capture</span>
+      <span class="fps-mark">60</span>
+      <button type="button" data-open="styles">Styles</button>
+    </header>
+    <h1>Each new shared slide, saved once.</h1>
+    <div class="fps-chips">
+      <button type="button" class="on" data-bind="status">Ready</button>
+      <button type="button" data-open="notes">Notes</button>
+      <button type="button" data-open="settings">Settings</button>
+    </div>
+    <div class="fps-group">
+      <div><span>Status</span><strong data-bind="detail">Press Start when the share begins.</strong></div>
+      <div><span>Slides saved</span><strong data-bind="count">0</strong></div>
+      <div><span>Wispr Flow</span><strong data-bind="flow">Checking Wispr Flow…</strong></div>
+      <div><span>Target</span><strong data-bind="target">Starts when you press Start</strong></div>
+      <div><span>Last action</span><strong data-bind="action">Waiting to start</strong></div>
+    </div>
+    <button type="button" class="fps-start" data-action="toggle">Start capturing</button>
+  </section>
+
+  <section class="style" data-style="boardui" hidden>
+    <div class="board-promo">Slide Capture keeps one copy of each shared slide.</div>
+    <div class="board-shell">
+      <aside>
+        <strong>Slide Capture</strong>
+        <button type="button" class="on" data-action="toggle">Start capturing</button>
+        <button type="button" data-open="notes">Notes</button>
+        <button type="button" data-open="sessions">Sessions</button>
+        <button type="button" data-open="settings">Settings</button>
+        <button type="button" data-open="styles">Styles</button>
+      </aside>
+      <main>
+        <p class="board-kicker" data-bind="status">Ready</p>
+        <h1>Meeting capture</h1>
+        <p data-bind="detail">Press Start when the share begins.</p>
+        <div class="board-kpis">
+          <article><span>Slides saved</span><strong data-bind="count">0</strong></article>
+          <article><span>Wispr Flow</span><strong data-bind="flowShort">Off</strong></article>
+          <article><span>Target</span><strong data-bind="targetShort">Idle</strong></article>
+        </div>
+        <article class="board-note">
+          <span>Last action</span>
+          <p data-bind="action">Waiting to start</p>
+          <p data-bind="flow">Checking Wispr Flow…</p>
+          <p data-bind="target">Starts when you press Start</p>
+        </article>
+      </main>
+    </div>
+  </section>
+
+  <section class="style" data-style="transitions" hidden>
+    <header class="trans-nav">
+      <strong>Slide Capture</strong>
+      <nav>
+        <button type="button" data-open="styles">Styles</button>
+        <button type="button" data-open="notes">Notes</button>
+        <button type="button" data-open="settings">Settings</button>
+      </nav>
+    </header>
+    <div class="trans-hero">
+      <h1>Capture motion for the meeting in front of you.</h1>
+      <p data-bind="detail">Press Start when the share begins.</p>
+      <div class="trans-prompt">
+        <p data-bind="flow">Checking Wispr Flow…</p>
+        <div>
+          <span data-bind="status">Ready</span>
+          <span data-bind="count">0</span>
+          <button type="button" data-action="toggle">Start capturing</button>
+        </div>
+      </div>
+    </div>
+    <div class="trans-chips">
+      <span class="on">All</span>
+      <span data-bind="target">Starts when you press Start</span>
+      <span data-bind="action">Waiting to start</span>
+    </div>
+  </section>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-card">
+      <header>
+        <h2 id="sheet-title">Styles</h2>
+        <button type="button" id="sheet-close">Close</button>
+      </header>
+      <div id="sheet-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
