@@ -18,7 +18,7 @@ a = Analysis(
     [str(ROOT / "run_slidecapture.py")],
     pathex=[str(SRC)],
     binaries=[],
-    datas=[],
+    datas=[(str(SRC / "slidecapture" / "web"), "slidecapture/web")],
     hiddenimports=[
         "pystray._win32",
         "pynput.keyboard._win32",
@@ -27,6 +27,9 @@ a = Analysis(
         "numpy",
         "mss",
         "sqlite3",
+        "webview",
+        "webview.platforms.edgechromium",
+        "clr",
     ],
     hookspath=[],
     hooksconfig={},
