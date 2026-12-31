@@ -71,4 +71,8 @@ def test_each_style_has_its_own_html_layout():
         assert f'data-style="{style_id}"' in html
         assert markers[style_id] in html
         assert f'body[data-style="{style_id}"]' in css
+    js = (web_dir() / "app.js").read_text(encoding="utf-8")
     assert Path(web_dir() / "app.js").is_file()
+    assert "innerHTML" not in js
+    assert "windowTitle.value" in js
+    assert "Content-Security-Policy" in html

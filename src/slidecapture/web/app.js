@@ -68,53 +68,106 @@ function closeSheet() {
   document.getElementById("sheet").hidden = true;
 }
 
-function openSheet(title, html) {
+function openSheet(title, body) {
   document.getElementById("sheet-title").textContent = title;
-  document.getElementById("sheet-body").innerHTML = html;
+  document.getElementById("sheet-body").replaceChildren(body);
   document.getElementById("sheet").hidden = false;
+}
+
+function element(tag, options = {}) {
+  const node = document.createElement(tag);
+  if (options.className) node.className = options.className;
+  if (options.text) node.textContent = options.text;
+  if (options.id) node.id = options.id;
+  if (options.type) node.type = options.type;
+  return node;
+}
+
+function labeled(text, control) {
+  const label = element("label", { text });
+  label.append(control);
+  return label;
 }
 
 async function openStyles() {
   const state = await api().snapshot();
-  const rows = STYLES.map(([id, title, principle]) => (
-    `<div class="row"><div><strong>${title}</strong><div>${principle}</div></div><button type="button" data-style-pick="${id}">${id === state.style ? "Current" : "Use"}</button></div>`
-  )).join("");
-  openSheet("Styles", rows);
+  const body = element("div");
+  STYLES.forEach(([id, title, principle]) => {
+    const row = element("div", { className: "row" });
+    const copy = element("div");
+    copy.append(element("strong", { text: title }), element("div", { text: principle }));
+    const button = element("button", { type: "button", text: id === state.style ? "Current" : "Use" });
+    button.dataset.stylePick = id;
+    row.append(copy, button);
+    body.append(row);
+  });
+  openSheet("Styles", body);
 }
 
 async function openSessions() {
   const sessions = await api().sessions();
+  const body = element("div");
   if (!sessions.length) {
-    openSheet("Sessions", "<p>No capture sessions yet.</p>");
+    body.append(element("p", { text: "No capture sessions yet." }));
+    openSheet("Sessions", body);
     return;
   }
-  const rows = sessions.map((session) => (
-    `<div class="row"><div><strong>${session.title}</strong><div>${session.started} · ${session.images} slides</div></div><button type="button" data-session="${session.id}">Open</button></div>`
-  )).join("");
-  openSheet("Sessions", rows);
+  sessions.forEach((session) => {
+    const row = element("div", { className: "row" });
+    const copy = element("div");
+    copy.append(
+      element("strong", { text: session.title }),
+      element("div", { text: `${session.started} · ${session.images} slides` }),
+    );
+    const button = element("button", { type: "button", text: "Open" });
+    button.dataset.session = String(session.id);
+    row.append(copy, button);
+    body.append(row);
+  });
+  openSheet("Sessions", body);
 }
 
 async function openSettings() {
   const settings = await api().settings();
-  openSheet("Settings", `
-    <label>Capture from</label>
-    <select id="capture-mode">
-      <option value="monitor"${settings.capture_mode === "monitor" ? " selected" : ""}>Monitor</option>
-      <option value="window"${settings.capture_mode === "window" ? " selected" : ""}>Window title contains</option>
-    </select>
-    <label>Monitor number</label>
-    <input id="monitor" type="number" min="1" value="${settings.monitor}">
-    <label>Window title</label>
-    <input id="window-title" type="text" value="${settings.window_title || ""}">
-    <label>Seconds between checks</label>
-    <input id="poll" type="number" min="2" step="0.5" value="${settings.poll_seconds}">
-    <label><input id="paste" type="checkbox"${settings.paste_to_flow ? " checked" : ""}> Paste each new slide into the open Wispr Flow note</label>
-    <label><input id="keepalive" type="checkbox"${settings.keepalive ? " checked" : ""}> Also save an unchanged frame every 30 seconds</label>
-    <div class="actions">
-      <button type="button" class="primary" id="save-settings">Save</button>
-      <button type="button" id="sheet-cancel">Cancel</button>
-    </div>
-  `);
+  const body = element("div");
+  const mode = element("select", { id: "capture-mode" });
+  [["monitor", "Monitor"], ["window", "Window title contains"]].forEach(([value, label]) => {
+    const option = element("option", { text: label });
+    option.value = value;
+    option.selected = settings.capture_mode === value;
+    mode.append(option);
+  });
+  const monitor = element("input", { id: "monitor", type: "number" });
+  monitor.min = "1";
+  monitor.value = String(settings.monitor);
+  const windowTitle = element("input", { id: "window-title", type: "text" });
+  windowTitle.value = settings.window_title || "";
+  const poll = element("input", { id: "poll", type: "number" });
+  poll.min = "2";
+  poll.step = "0.5";
+  poll.value = String(settings.poll_seconds);
+  const paste = element("input", { id: "paste", type: "checkbox" });
+  paste.checked = Boolean(settings.paste_to_flow);
+  const keepalive = element("input", { id: "keepalive", type: "checkbox" });
+  keepalive.checked = Boolean(settings.keepalive);
+  const actions = element("div", { className: "actions" });
+  const save = element("button", { id: "save-settings", type: "button", className: "primary", text: "Save" });
+  const cancel = element("button", { id: "sheet-cancel", type: "button", text: "Cancel" });
+  actions.append(save, cancel);
+  body.append(
+    element("label", { text: "Capture from" }),
+    mode,
+    element("label", { text: "Monitor number" }),
+    monitor,
+    element("label", { text: "Window title" }),
+    windowTitle,
+    element("label", { text: "Seconds between checks" }),
+    poll,
+    labeled(" Paste each new slide into the open Wispr Flow note", paste),
+    labeled(" Also save an unchanged frame every 30 seconds", keepalive),
+    actions,
+  );
+  openSheet("Settings", body);
 }
 
 document.addEventListener("click", async (event) => {
